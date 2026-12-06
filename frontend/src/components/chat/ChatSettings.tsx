@@ -2,8 +2,8 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { FiCheck, FiChevronDown, FiDatabase, FiGlobe, FiMonitor, FiMoon, FiSun, FiTrash2, FiX } from "react-icons/fi";
-import { TbPalette } from "react-icons/tb";
+import { FiCheck, FiChevronDown, FiCpu, FiDatabase, FiGlobe, FiMonitor, FiMoon, FiServer, FiSun, FiTrash2, FiX } from "react-icons/fi";
+import { TbPalette, TbPuzzle } from "react-icons/tb";
 import Dialog from "@/components/ui/dialog";
 import Dropdown from "@/components/ui/dropdown";
 import { useTheme } from "@/hooks/useTheme";
@@ -21,11 +21,21 @@ const THEMES = [
   { id: "dark", label: "Dark", image: "/img/neoum-dark.png", icon: FiMoon },
 ] satisfies { id: ThemePreference; label: string; image: string; icon: typeof FiSun }[];
 
+const SETTINGS_SECTIONS = [
+  { id: "appearance", label: "Appearance", icon: TbPalette },
+  { id: "ai-providers", label: "AI Providers", icon: FiCpu },
+  { id: "remote-connections", label: "Remote Connections", icon: FiServer },
+  { id: "plugins", label: "Plugins", icon: TbPuzzle },
+  { id: "data", label: "Data", icon: FiDatabase },
+] as const;
+
 export default function ChatSettings({ onClose, onDeleteAll, hasChats }: ChatSettingsProps) {
   const { theme, setTheme } = useTheme();
-  const [section, setSection] = useState<"appearance" | "data">("appearance");
+  const [section, setSection] = useState<(typeof SETTINGS_SECTIONS)[number]["id"]>("appearance");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  const activeSection = SETTINGS_SECTIONS.find((item) => item.id === section)!;
+  const SectionIcon = activeSection.icon;
 
   function cancelDelete() {
     setConfirmDelete(false);
@@ -54,11 +64,10 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats }: ChatSet
     }>
       <div className="settings-layout">
         <nav className="settings-navigation" aria-label="Settings sections">
-          <button type="button" className="settings-nav-button" aria-pressed={section === "appearance"} onClick={() => setSection("appearance")}><TbPalette aria-hidden="true" />Appearance</button>
-          <button type="button" className="settings-nav-button" aria-pressed={section === "data"} onClick={() => setSection("data")}><FiDatabase aria-hidden="true" />Data</button>
+          {SETTINGS_SECTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" className="settings-nav-button" aria-pressed={section === id} onClick={() => setSection(id)}><Icon aria-hidden="true" />{label}</button>)}
         </nav>
         <div className="settings-body">
-          {section === "appearance" ? <section aria-label="Appearance">
+          {section === "appearance" && <section aria-label="Appearance">
             {/* Real Radio Inputs Support Arrow-Key Theme Selection */}
             <fieldset>
               <legend className="text-secondary mb-4 text-sm">Theme</legend>
@@ -80,12 +89,18 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats }: ChatSet
                 </>}
               </Dropdown>
             </div>
-          </section> : <section aria-label="Data">
+          </section>}
+          {section === "data" && <section aria-label="Data">
             <h3 className="mb-5 text-sm text-secondary">Manage your data</h3>
             <div className="settings-row settings-data-row">
               <div><p className="text-sm">Delete all chats</p><p className="text-muted mt-2 text-xs leading-5">Permanently remove your chat history from this device.</p></div>
               <button ref={deleteButtonRef} type="button" className="chat-action-button danger-text flex shrink-0 items-center gap-2" disabled={!hasChats} onClick={() => setConfirmDelete(true)}><FiTrash2 aria-hidden="true" />Delete all chats</button>
             </div>
+          </section>}
+          {section !== "appearance" && section !== "data" && <section aria-label={activeSection.label} className="settings-coming-soon">
+            <SectionIcon aria-hidden="true" className="text-secondary text-3xl" />
+            <h3 className="text-base font-medium">{activeSection.label}</h3>
+            <p className="text-secondary text-sm">Coming soon</p>
           </section>}
         </div>
       </div>

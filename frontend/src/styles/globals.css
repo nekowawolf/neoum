@@ -1366,15 +1366,17 @@ textarea {
   display: grid;
   min-height: 0;
   flex: 1 1 auto;
-  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-columns: 210px minmax(0, 1fr);
   gap: 24px;
   padding: 8px 20px 20px;
 }
 
 .settings-navigation {
   display: flex;
+  min-height: 0;
   flex-direction: column;
   gap: 6px;
+  overflow-y: auto;
 }
 
 .settings-nav-button {
@@ -1401,6 +1403,7 @@ textarea {
 }
 
 .settings-body {
+  min-height: 0;
   min-width: 0;
   overflow-x: hidden;
   overflow-y: auto;
@@ -1408,6 +1411,17 @@ textarea {
   border-radius: 12px;
   padding: 6px 8px 12px;
   scrollbar-gutter: stable;
+}
+
+.settings-coming-soon {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 24px 12px;
+  text-align: center;
 }
 
 .settings-theme-grid {
@@ -1513,16 +1527,27 @@ textarea {
   }
 
   .settings-navigation {
+    min-width: 0;
     flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
     border-bottom: 1px solid var(--border-divider);
     padding-bottom: 12px;
+    scrollbar-width: none;
+  }
+
+  .settings-navigation::-webkit-scrollbar {
+    display: none;
   }
 
   .settings-nav-button {
-    flex: 1;
+    min-height: 44px;
+    flex: 0 0 auto;
     justify-content: center;
     padding: 10px 8px;
     font-size: 13px;
+    white-space: nowrap;
   }
 
   .settings-body {
