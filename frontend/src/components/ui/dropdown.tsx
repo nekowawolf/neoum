@@ -61,8 +61,8 @@ export default function Dropdown({ label, trigger, children, placement = "bottom
 
   const panel = <AnimatePresence>
     {isOpen && (
-      <motion.div ref={panelRef} id={panelId} role="group" aria-label={label} initial={{ opacity: 0, y: reduceMotion ? 0 : placement === "top" ? 8 : -8, scale: reduceMotion ? 1 : 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: reduceMotion ? 0 : placement === "top" ? 4 : -4, scale: reduceMotion ? 1 : 0.98 }} transition={{ duration: reduceMotion ? 0 : 0.18 }} className={`composer-dropdown-panel dropdown-bg dropdown-shadow ${portal ? "dropdown-portal" : `${placement === "top" ? "dropdown-top" : "dropdown-bottom"} ${align === "right" ? "dropdown-right" : "dropdown-left"}`} ${panelClassName}`}>
-        <div className="dropdown-scroll-region">{children(close)}</div>
+      <motion.div ref={panelRef} id={panelId} role="group" aria-label={label} initial={{ opacity: 0, y: reduceMotion ? 0 : placement === "top" ? 8 : -8, scale: reduceMotion ? 1 : 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: reduceMotion ? 0 : placement === "top" ? 4 : -4, scale: reduceMotion ? 1 : 0.98 }} transition={{ duration: reduceMotion ? 0 : 0.18 }} className={`composer-dropdown-panel bg-dropdown shadow-dropdown ${portal ? "dropdown-portal" : `${placement === "top" ? "dropdown-top" : "dropdown-bottom"} ${align === "right" ? "dropdown-right" : "dropdown-left"}`} ${panelClassName}`}>
+        <div className="dropdown-scroll-region min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[14px] [scrollbar-gutter:stable]">{children(close)}</div>
       </motion.div>
     )}
   </AnimatePresence>;
@@ -86,7 +86,7 @@ export default function Dropdown({ label, trigger, children, placement = "bottom
         });
       }
     }}>
-      <button id={`${panelId}-trigger`} type="button" className="composer-dropdown-trigger" aria-label={label} aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} onClick={() => setIsOpen((current) => !current)}>{trigger(isOpen)}</button>
+      <button id={`${panelId}-trigger`} type="button" className="composer-dropdown-trigger flex min-w-9 h-9 items-center justify-center rounded-full text-primary text-[21px] hover:bg-hover aria-expanded:bg-hover" aria-label={label} aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} onClick={() => setIsOpen((current) => !current)}>{trigger(isOpen)}</button>
       {portal ? (typeof document !== "undefined" && createPortal(panel, document.body)) : panel}
     </div>
   );

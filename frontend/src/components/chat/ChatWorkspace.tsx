@@ -63,14 +63,14 @@ export default function ChatWorkspace() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className={`workspace-shell ${sidebarOpen ? "sidebar-open" : ""}`}>
+      <div className={`min-h-dvh overflow-x-clip [--sidebar-width:290px] [--sidebar-offset:314px] mobile:[--sidebar-width:min(278px,calc(100vw-56px))] mobile:[--sidebar-offset:calc(var(--sidebar-width)+24px)] ${sidebarOpen ? "sidebar-open" : ""}`}>
         {/* Desktop Push Layout & Stationary Mobile Workspace */}
         <ChatSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} conversations={conversations} activeId={activeId} onSelect={selectChat} onDelete={deleteConversation} onRename={renameConversation} onTogglePin={togglePinConversation} onNewChat={newChat} onSearch={() => setSearchOpen(true)} onSettings={() => setSettingsOpen(true)} />
-        <div className="workspace-surface">
+        <div className="workspace-surface flex min-h-dvh min-w-0 flex-col ml-0 transition-[margin-left,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
         <Header sidebarOpen={sidebarOpen} onOpenSidebar={() => setSidebarOpen((current) => !current)} onOpenSearch={() => setSearchOpen(true)} onNewChat={newChat} model={model} thinking={thinking} onModelChange={selectModel} onThinkingChange={setThinking} />
 
         {/* Welcome Screen & Conversation Content */}
-        <main id="main-content" tabIndex={-1} className={`workspace-main mx-auto flex w-full max-w-[720px] flex-1 flex-col px-4 sm:px-6 ${hasMessages ? "has-conversation" : "welcome-layout"}`}>
+        <main id="main-content" tabIndex={-1} className={`relative pb-6 mx-auto flex w-full max-w-[720px] flex-1 flex-col px-4 sm:px-6 ${hasMessages ? "pt-8" : "pt-[clamp(100px,21.5dvh,220px)] [@media(max-height:600px)]:pt-10"}`}>
           {!hasMessages && <ChatWelcomeHeading />}
           {hasMessages && (
             <div key={activeId} className="conversation-content flex min-h-0 flex-1 flex-col">
@@ -87,7 +87,7 @@ export default function ChatWorkspace() {
           )}
 
           {/* Shared Composer Layout Animation: Welcome to Bottom Dock */}
-          <motion.div layout="position" transition={{ layout: reduceMotion ? { duration: 0 } : layoutTransition }} className={`composer-dock ${hasMessages ? "is-docked" : ""}`}>
+          <motion.div layout="position" transition={{ layout: reduceMotion ? { duration: 0 } : layoutTransition }} className={`z-20 w-full ${hasMessages ? "sticky bottom-0 bg-background pt-3 pb-[max(12px,env(safe-area-inset-bottom))]" : "relative"}`}>
             <ChatComposer key={draftVersion} isDocked={hasMessages} onSend={addMessage} model={model} thinking={thinking} onModelChange={selectModel} onThinkingChange={setThinking} isReplying={isReplying} />
           </motion.div>
         </main>

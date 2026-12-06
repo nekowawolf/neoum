@@ -19,19 +19,19 @@ interface HeaderProps {
 
 export default function Header({ onOpenSidebar, onOpenSearch, onNewChat, sidebarOpen, model, thinking, onModelChange, onThinkingChange }: HeaderProps) {
   return (
-    <header className="workspace-header flex h-20 shrink-0 items-center justify-between gap-4 px-4 sm:px-6">
+    <header className="workspace-header relative z-30 flex h-20 shrink-0 items-center justify-between gap-4 px-4 sm:px-6">
       {/* Mobile Sidebar Toggle & Shared Model Preferences */}
-      <div className="mobile-header-controls">
-        <button type="button" className="icon-button" aria-label={sidebarOpen ? "Close chat history" : "Open chat history"} aria-expanded={sidebarOpen} aria-controls="chat-history" onClick={onOpenSidebar}><FiSidebar /></button>
+      <div className="mobile-header-controls hidden mobile:fixed mobile:top-5 mobile:left-4 mobile:flex mobile:max-w-[calc(100vw-32px)] mobile:min-w-0 mobile:items-center mobile:gap-1.5 mobile:rounded-[999px] mobile:bg-background">
+        <button type="button" className="icon-button inline-flex size-10 shrink-0 items-center justify-center rounded-full text-icon text-[20px] hover:bg-hover" aria-label={sidebarOpen ? "Close chat history" : "Open chat history"} aria-expanded={sidebarOpen} aria-controls="chat-history" onClick={onOpenSidebar}><FiSidebar /></button>
         <ChatModelPicker model={model} thinking={thinking} onModelChange={onModelChange} onThinkingChange={onThinkingChange} placement="bottom" align="left" />
       </div>
       {/* Brand & Workspace Navigation */}
-      <div className="desktop-header-controls items-center gap-3 sm:gap-3.5" aria-hidden={sidebarOpen} inert={sidebarOpen}>
+      <div className="desktop-header-controls fixed top-[15px] left-6 flex rounded-[999px] bg-background aria-hidden:invisible aria-hidden:pointer-events-none mobile:hidden items-center gap-3 sm:gap-3.5" aria-hidden={sidebarOpen} inert={sidebarOpen}>
         <button type="button" onClick={onNewChat} aria-label="Neoum home" className="brand-home-button rounded-lg"><Logo className="size-7" /></button>
-        <nav aria-label="Workspace navigation" className="workspace-navigation card-color flex items-center gap-0.5 rounded-full p-1">
-          <button type="button" className="icon-button" aria-label={sidebarOpen ? "Close chat history" : "Open chat history"} aria-expanded={sidebarOpen} aria-controls="chat-history" title="Chat history" onClick={onOpenSidebar}><FiSidebar /></button>
-          <button type="button" className="icon-button" aria-label="Search chats" aria-haspopup="dialog" title="Search chats" onClick={onOpenSearch}><FiSearch /></button>
-          <button type="button" className="icon-button" aria-label="New chat" title="New chat" onClick={onNewChat}><TbMessageCirclePlus /></button>
+        <nav aria-label="Workspace navigation" className="border border-solid border-divider bg-card flex items-center gap-0.5 rounded-full p-1">
+          <button type="button" className="icon-button inline-flex size-10 shrink-0 items-center justify-center rounded-full text-icon text-[20px] hover:bg-hover" aria-label={sidebarOpen ? "Close chat history" : "Open chat history"} aria-expanded={sidebarOpen} aria-controls="chat-history" title="Chat history" onClick={onOpenSidebar}><FiSidebar /></button>
+          <button type="button" className="icon-button inline-flex size-10 shrink-0 items-center justify-center rounded-full text-icon text-[20px] hover:bg-hover" aria-label="Search chats" aria-haspopup="dialog" title="Search chats" onClick={onOpenSearch}><FiSearch /></button>
+          <button type="button" className="icon-button inline-flex size-10 shrink-0 items-center justify-center rounded-full text-icon text-[20px] hover:bg-hover" aria-label="New chat" title="New chat" onClick={onNewChat}><TbMessageCirclePlus /></button>
         </nav>
       </div>
     </header>

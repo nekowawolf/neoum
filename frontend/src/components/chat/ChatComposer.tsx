@@ -59,15 +59,15 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
   }
 
   return (
-    <form className="chat-composer card-color border-color" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+    <form className="relative rounded-[30px] p-2.5 mobile:rounded-[26px] mobile:p-2 focus-within:border-divider bg-card border border-solid border-divider" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       {/* Selected Attachments */}
       <AnimatePresence initial={false}>
       {attachments.length > 0 && (
-        <motion.ul initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} aria-label="Selected attachments" className="composer-attachments flex flex-wrap gap-2">
+        <motion.ul initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} aria-label="Selected attachments" className="overflow-hidden px-2 pb-2.5 flex flex-wrap gap-2">
           {attachments.map((file) => (
-            <li key={file.id} className="body-color border-color flex max-w-full items-center gap-2 rounded-xl py-1.5 pr-1 pl-3 text-xs">
+            <li key={file.id} className="bg-background border border-solid border-default flex max-w-full items-center gap-2 rounded-xl py-1.5 pr-1 pl-3 text-xs">
               <FiFile className="shrink-0" /><span className="max-w-40 truncate">{file.name}</span>
-              <button type="button" className="icon-button !size-7 !text-sm" aria-label={`Remove ${file.name}`} onClick={() => setAttachments((current) => current.filter((item) => item.id !== file.id))}><FiX /></button>
+              <button type="button" className="icon-button inline-flex size-10 shrink-0 items-center justify-center rounded-full text-icon text-[20px] hover:bg-hover !size-7 !text-sm" aria-label={`Remove ${file.name}`} onClick={() => setAttachments((current) => current.filter((item) => item.id !== file.id))}><FiX /></button>
             </li>
           ))}
         </motion.ul>
@@ -75,7 +75,7 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
       </AnimatePresence>
 
       {/* Inline Message Input & Rotating Tools Trigger */}
-      <div className="composer-input-row">
+      <div className="grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-2 mobile:grid-cols-[36px_minmax(0,1fr)_36px] mobile:gap-x-1.5 mobile:gap-y-0">
       <ChatToolsMenu placement={isDocked ? "top" : "bottom"} onUpload={() => fileRef.current?.click()} />
       <label htmlFor="chat-message" className="sr-only">Message Neoum</label>
       <textarea
@@ -86,7 +86,7 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
         value={message}
         rows={1}
         maxLength={20000}
-        className="composer-textarea text-primary placeholder:text-muted"
+        className="block w-full min-w-0 min-h-6 max-h-[180px] resize-none border-0 border-none outline-none focus-visible:![outline-style:none] focus-visible:![outline-width:3px] focus-visible:![outline-color:currentColor] bg-transparent p-0 text-[15px] leading-6 mobile:text-[16px] text-primary placeholder:text-muted"
         onChange={(event) => setMessage(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
@@ -97,9 +97,9 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
       />
 
       {/* Demo Model Picker & Send Action */}
-      <div className="composer-actions">
+      <div className="flex min-w-0 items-center gap-1.5 mobile:col-start-3 mobile:justify-end mobile:gap-1">
         <div className="composer-model-picker"><ChatModelPicker model={model} thinking={thinking} onModelChange={onModelChange} onThinkingChange={onThinkingChange} placement={isDocked ? "top" : "bottom"} /></div>
-        <button type="submit" disabled={!canSend} className="send-button" aria-label="Send message" title="Send message"><FiArrowUp aria-hidden="true" /></button>
+        <button type="submit" disabled={!canSend} className="inline-flex size-9 items-center justify-center rounded-full bg-send text-white text-[21px] enabled:hover:bg-send-hover disabled:opacity-40" aria-label="Send message" title="Send message"><FiArrowUp aria-hidden="true" /></button>
       </div>
       </div>
       <input ref={fileRef} type="file" multiple className="sr-only" tabIndex={-1} aria-label="Choose attachments" onChange={(event) => { selectFiles(event.target.files); event.target.value = ""; }} />
