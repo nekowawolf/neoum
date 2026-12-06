@@ -1,0 +1,22 @@
+import type { Metadata } from "next";
+import { OG_IMAGE, SITE_URL } from "./seo";
+
+export function neoumMetadata(title: string, description: string, path: string): Metadata {
+  const pageTitle = title === "Home" ? "Neoum — Your AI Workspace" : `Neoum | ${title}`;
+
+  return {
+    title: { absolute: pageTitle },
+    description,
+    alternates: { canonical: new URL(path, SITE_URL).href },
+    openGraph: {
+      title: pageTitle,
+      description,
+      url: path,
+      siteName: "Neoum",
+      locale: "en_US",
+      type: "website",
+      images: [{ url: OG_IMAGE, alt: "Neoum — Your AI Workspace" }],
+    },
+    twitter: { card: "summary_large_image", title: pageTitle, description, images: [OG_IMAGE] },
+  };
+}
