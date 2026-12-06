@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, MotionConfig, useReducedMotion } from "framer-motion";
 import Header from "@/components/Header";
-import Logo from "@/components/Logo";
+import ChatWelcomeHeading from "@/components/chat/ChatWelcomeHeading";
 import ChatComposer from "@/components/chat/ChatComposer";
 import ChatSidebar from "@/components/chat/ChatSidebar";
 import ChatSearch from "@/components/chat/ChatSearch";
@@ -71,14 +71,7 @@ export default function ChatWorkspace() {
 
         {/* Welcome Screen & Conversation Content */}
         <main id="main-content" tabIndex={-1} className={`workspace-main mx-auto flex w-full max-w-[720px] flex-1 flex-col px-4 sm:px-6 ${hasMessages ? "has-conversation" : "welcome-layout"}`}>
-          {!hasMessages && (
-            <div className="welcome-heading w-full">
-              <div className="mb-6 flex flex-col items-center justify-center gap-2.5 text-center sm:mb-7 sm:flex-row sm:gap-3">
-                <Logo className="size-10 sm:size-9" />
-                <h1 className="text-[19px] leading-snug font-semibold tracking-tight sm:text-[24px]">Where would you like to begin?</h1>
-              </div>
-            </div>
-          )}
+          {!hasMessages && <ChatWelcomeHeading />}
           {hasMessages && (
             <div key={activeId} className="conversation-content flex min-h-0 flex-1 flex-col">
               <h1 className="sr-only">{activeChat?.title}</h1>
