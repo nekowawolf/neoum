@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { FiMoreHorizontal, FiSearch, FiSettings, FiSidebar, FiTrash2 } from "react-icons/fi";
+import { FiMoreHorizontal, FiSearch, FiSettings, FiSidebar, FiTrash2, FiX } from "react-icons/fi";
 import { TbCircleDashed, TbMessageCirclePlus, TbPin, TbPinnedOff } from "react-icons/tb";
 import { VscEdit } from "react-icons/vsc";
 import Logo from "@/components/Logo";
@@ -29,6 +29,11 @@ export default function ChatSidebar({ open, onClose, conversations, activeId, on
   const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
   const [renameTarget, setRenameTarget] = useState<Conversation | null>(null);
   const [title, setTitle] = useState("");
+  const titleError = title.length > 50 ? "Chat name can't exceed 50 characters" : "";
+  const sections = [
+    { title: "Pinned", chats: conversations.filter((chat) => chat.pinned) },
+    { title: "Chats", chats: conversations.filter((chat) => !chat.pinned) },
+  ];
 
   /* Non-Modal Sidebar: Keep the Workspace Interactive */
   useEffect(() => {
@@ -62,8 +67,9 @@ export default function ChatSidebar({ open, onClose, conversations, activeId, on
         {conversations.length === 0 ? (
           <div className="sidebar-empty text-muted"><TbCircleDashed className="size-7" aria-hidden="true" /><p>No chat history</p></div>
         ) : (
-          <><h3 className="recent-conversations-heading text-muted py-3 text-xs font-medium">Recent conversations</h3><ul className="space-y-1">
-            {conversations.map((chat) => (
+          sections.filter((section) => section.chats.length > 0).map((section) => <section key={section.title} aria-label={section.title}>
+            <h3 className="recent-conversations-heading text-muted py-3 text-xs font-medium">{section.title}</h3><ul className="space-y-1">
+            {section.chats.map((chat) => (
               <li key={chat.id} className="conversation-item relative">
                 <div className={`conversation-row group flex min-w-0 flex-1 items-center gap-1 rounded-xl ${activeId === chat.id ? "is-active" : ""}`}>
                 <button type="button" aria-current={activeId === chat.id ? "true" : undefined} onClick={() => onSelect(chat.id)} className="flex min-w-0 flex-1 items-center rounded-xl py-3 pr-1 pl-3 text-left text-sm"><span className="truncate">{chat.title}</span></button>
@@ -79,7 +85,7 @@ export default function ChatSidebar({ open, onClose, conversations, activeId, on
                 </div>
               </li>
             ))}
-          </ul></>
+          </ul></section>)
         )}
       </div>
       <div className="sidebar-footer"><button type="button" className="sidebar-settings-button" aria-haspopup="dialog" onClick={onSettings}><FiSettings aria-hidden="true" />Settings</button></div>
@@ -94,11 +100,13 @@ export default function ChatSidebar({ open, onClose, conversations, activeId, on
         </div>
       </div>
     </Dialog>}
-    {renameTarget && <Dialog open onClose={() => setRenameTarget(null)} title="Rename chat" id="rename-chat" className="chat-action-dialog">
-      <form className="p-6" onSubmit={(event) => { event.preventDefault(); if (!title.trim()) return; onRename(renameTarget.id, title); setRenameTarget(null); }}>
-        <label htmlFor="chat-title" className="text-secondary mb-2 block text-sm">Chat name</label>
-        <input autoFocus id="chat-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} className="body-color border-color w-full rounded-xl px-4 py-3 text-sm" />
-        <div className="mt-6 flex justify-end gap-3"><button type="button" className="chat-action-button" onClick={() => setRenameTarget(null)}>Cancel</button><button type="submit" className="chat-action-button primary-action" disabled={!title.trim()}>Save</button></div>
+    {/* Chat Name Editor */}
+    {renameTarget && <Dialog open onClose={() => setRenameTarget(null)} title="Edit name" id="rename-chat" className="chat-action-dialog rename-chat-dialog" header={<div className="rename-chat-header"><span className="text-lg font-medium" aria-hidden="true">Edit name</span><button type="button" className="icon-button !size-8" aria-label="Close edit name" onClick={() => setRenameTarget(null)}><FiX /></button></div>}>
+      <form className="rename-chat-form" onSubmit={(event) => { event.preventDefault(); if (!title.trim() || titleError) return; onRename(renameTarget.id, title); setRenameTarget(null); }}>
+        <label htmlFor="chat-title" className="sr-only">Chat name</label>
+        <input autoFocus id="chat-title" value={title} onChange={(event) => setTitle(event.target.value)} aria-invalid={Boolean(titleError)} aria-describedby={titleError ? "chat-title-error" : undefined} autoComplete="off" className="rename-chat-input" />
+        {titleError && <p id="chat-title-error" role="alert" className="danger-text mt-2 text-sm">{titleError}</p>}
+        <div className="mt-4 flex justify-end gap-2"><button type="button" className="chat-action-button rename-cancel" onClick={() => setRenameTarget(null)}>Cancel</button><button type="submit" className="chat-action-button primary-action" disabled={!title.trim() || Boolean(titleError)}>Confirm</button></div>
       </form>
     </Dialog>}
     </>

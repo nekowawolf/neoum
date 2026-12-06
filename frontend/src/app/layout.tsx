@@ -3,6 +3,7 @@ import Toaster from "@/components/ui/toaster";
 import { HOME_DESCRIPTION, SITE_URL } from "@/constants/seo";
 import { INITIAL_THEME_SCRIPT } from "@/utils/darkmode";
 import "@/styles/globals.css";
+import "@/styles/neoum-loading.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

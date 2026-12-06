@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "framer-motion";
+import { motion, MotionConfig, useReducedMotion } from "framer-motion";
 import Header from "@/components/Header";
 import Logo from "@/components/Logo";
 import ChatComposer from "@/components/chat/ChatComposer";
@@ -9,6 +9,7 @@ import ChatSidebar from "@/components/chat/ChatSidebar";
 import ChatSearch from "@/components/chat/ChatSearch";
 import ChatMessageItem from "@/components/chat/ChatMessageItem";
 import ChatSettings from "@/components/chat/ChatSettings";
+import NeoumLoading from "@/components/ui/neoumloading";
 import { useConversations } from "@/hooks/useConversations";
 import { useTheme } from "@/hooks/useTheme";
 import { CHAT_MODELS, getThinkingOptions } from "@/constants/models";
@@ -85,10 +86,8 @@ export default function ChatWorkspace() {
                 {activeChat?.messages.map((message) => (
                   <ChatMessageItem key={message.id} message={message} onEdit={(content, attachments) => { if (activeId) editMessage(activeId, message.id, content, attachments); }} />
                 ))}
-                {/* Two-Second Demo Loading Before the Assistant Reply */}
-                <AnimatePresence mode="popLayout">
-                  {isReplying && <motion.div key="demo-loading" role="status" aria-label="Neoum is thinking" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: reduceMotion ? 0 : 0.2 }} className="thinking-status flex items-center gap-3 py-2"><div className="thinking-logo w-fit" aria-hidden="true"><Logo className="size-8" /></div><span className="thinking-label text-sm">Thinking</span></motion.div>}
-                </AnimatePresence>
+                {/* Reply loading indicator */}
+                {isReplying && <div className="thinking-status flex items-center gap-3 py-2"><NeoumLoading size={24} label="Neoum is thinking" /><span className="thinking-label text-sm" aria-hidden="true">Thinking</span></div>}
               </div>
 
             </div>

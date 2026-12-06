@@ -1138,6 +1138,47 @@ textarea {
   margin: auto;
 }
 
+/* Compact Chat Name Dialog */
+.rename-chat-dialog {
+  width: 700px;
+}
+
+.rename-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 20px 14px;
+}
+
+.rename-chat-form {
+  padding: 0 20px 20px;
+}
+
+.rename-chat-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 54px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--hover-bg);
+  padding: 12px 14px;
+  color: var(--text-primary);
+}
+
+.rename-chat-input[aria-invalid="true"] {
+  border-color: #f87171;
+}
+
+.rename-chat-form .chat-action-button {
+  border-radius: 12px;
+  padding: 8px 14px;
+}
+
+.rename-cancel {
+  background: var(--hover-bg);
+}
+
 .chat-action-button {
   min-height: 40px;
   border: 1px solid var(--border-divider);
@@ -1184,13 +1225,15 @@ textarea {
 }
 
 .user-message {
-  width: fit-content;
+  position: relative;
+  width: 100%;
   min-width: 0;
+  padding-bottom: 40px;
 }
 
 .user-message-bubble {
   width: fit-content;
-  max-width: 100%;
+  max-width: 90%;
   min-width: 0;
   margin-left: auto;
   background: var(--user-message-bg);
@@ -1199,6 +1242,36 @@ textarea {
 .user-message.is-editing {
   width: 100%;
   max-width: 100%;
+  padding-bottom: 0;
+}
+
+/* Reveal User Actions Within the Message Row, Including the Toolbar */
+.user-message > .message-actions {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.user-message:hover > .message-actions,
+.user-message:focus-within > .message-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (pointer: coarse) {
+  .user-message > .message-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (min-width: 640px) {
+  .user-message-bubble {
+    max-width: 80%;
+  }
 }
 
 .message-editor {
@@ -1417,24 +1490,6 @@ textarea {
   align-items: flex-start;
   flex-wrap: wrap;
   padding-top: 0;
-}
-
-.thinking-logo {
-  animation: thinking-pulse 1.4s ease-in-out infinite;
-}
-
-.thinking-label {
-  animation: thinking-color 1.4s ease-in-out infinite;
-}
-
-@keyframes thinking-pulse {
-  0%, 100% { opacity: 0.45; }
-  50% { opacity: 1; }
-}
-
-@keyframes thinking-color {
-  0%, 100% { color: var(--text-muted); opacity: 0.6; }
-  50% { color: var(--text-secondary); opacity: 1; }
 }
 
 /* ===========================

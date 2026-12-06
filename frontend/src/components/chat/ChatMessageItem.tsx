@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { FiCopy, FiFile, FiX } from "react-icons/fi";
+import { MdOutlineRefresh } from "react-icons/md";
 import { VscEdit } from "react-icons/vsc";
 import { toast } from "sonner";
 import Logo from "@/components/Logo";
@@ -54,7 +55,7 @@ export default function ChatMessageItem({ message, onEdit }: ChatMessageItemProp
   }
 
   return (
-    <motion.article initial={{ opacity: 0, y: reduceMotion ? 0 : 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] }} className={isAssistant ? "assistant-message max-w-[95%]" : `user-message ml-auto ${editing ? "is-editing" : "max-w-[90%] sm:max-w-[80%]"}`}>
+    <motion.article initial={{ opacity: 0, y: reduceMotion ? 0 : 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] }} className={isAssistant ? "assistant-message max-w-[95%]" : `user-message ml-auto ${editing ? "is-editing" : ""}`}>
       <h2 className="sr-only">{isAssistant ? "Neoum demo response" : "Your message"}</h2>
       {isAssistant && <div className="mb-3 flex items-center gap-2.5"><Logo className="size-6" /><span className="text-sm font-medium">Neoum</span><span className="coming-soon-badge">Demo</span></div>}
       <div className={isAssistant ? "pl-1" : editing ? "message-editor" : "user-message-bubble rounded-3xl px-5 py-3"}>
@@ -72,8 +73,9 @@ export default function ChatMessageItem({ message, onEdit }: ChatMessageItemProp
         {!editing && message.attachments.length > 0 && <ul aria-label="Attachment names" className="text-secondary mt-2 space-y-2 text-xs">{message.attachments.map((file) => <li key={file.id} className="flex items-center gap-2 [overflow-wrap:anywhere]"><FiFile className="shrink-0" />{file.name}</li>)}</ul>}
         {isAssistant && message.model && <p className="text-muted mt-3 text-xs">{CHAT_MODELS.find((model) => model.id === message.model)?.name || message.model}{message.thinking ? ` · ${THINKING_OPTIONS.find((option) => option.value === message.thinking)?.label || "Medium"} effort` : ""}</p>}
       </div>
-      {!editing && <div className={`message-actions mt-1 flex gap-1 ${isAssistant ? "justify-start" : "justify-end"}`}>
+      {!editing && <div className={`message-actions flex gap-1 ${isAssistant ? "mt-1 justify-start" : "justify-end"}`}>
         <button type="button" className="icon-button !size-9 !text-base" aria-label={isAssistant ? "Copy AI message" : "Copy your message"} title="Copy" disabled={!message.content} onClick={copyMessage}><FiCopy /></button>
+        {isAssistant && <button type="button" className="icon-button !size-9 !text-xl" aria-label="Retry AI response" title="Retry" onClick={() => toast.info("Retry is not available in this demo yet.")}><MdOutlineRefresh /></button>}
         {!isAssistant && <button ref={editButtonRef} type="button" className="icon-button !size-9 !text-base" aria-label="Edit your message" title="Edit" onClick={() => { setDraft(message.content); setDraftAttachments(message.attachments); setEditing(true); }}><VscEdit /></button>}
       </div>}
     </motion.article>

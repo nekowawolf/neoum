@@ -116,8 +116,8 @@ export function useConversations() {
 
   function renameConversation(id: string, title: string) {
     const trimmed = title.trim();
-    if (!trimmed) return;
-    setConversations((current) => current.map((chat) => chat.id === id ? { ...chat, title: trimmed.slice(0, 120) } : chat));
+    if (!trimmed || title.length > 50) return;
+    setConversations((current) => current.map((chat) => chat.id === id ? { ...chat, title: trimmed } : chat));
   }
 
   function togglePinConversation(id: string) {
