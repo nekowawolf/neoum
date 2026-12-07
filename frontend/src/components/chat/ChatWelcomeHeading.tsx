@@ -23,7 +23,7 @@ function shuffleGreetings(greetings: string[]) {
 }
 
 export default function ChatWelcomeHeading() {
-  const [greeting, setGreeting] = useState<string | null>(null);
+  const [greeting, setGreeting] = useState(GREETINGS[0]);
   const reduceMotion = useReducedMotion();
   const layoutTransition = { duration: reduceMotion ? 0 : 0.55, ease: [0.22, 1, 0.36, 1] as const };
 
@@ -52,10 +52,10 @@ export default function ChatWelcomeHeading() {
 
   return (
     <div className="welcome-heading mb-6 flex w-full justify-center sm:mb-7">
-      <motion.div layout transition={{ layout: layoutTransition }} className="flex max-w-full flex-col items-center justify-center gap-2.5 text-center sm:flex-row sm:gap-3">
-        <motion.span layout="position" transition={{ layout: layoutTransition }} className="inline-flex shrink-0"><Logo className="size-10 sm:size-9" /></motion.span>
+      <motion.div layout layoutDependency={greeting} transition={{ layout: layoutTransition }} className="flex max-w-full flex-col items-center justify-center gap-2.5 text-center sm:flex-row sm:gap-3">
+        <motion.span layout="position" layoutDependency={greeting} transition={{ layout: layoutTransition }} className="inline-flex shrink-0"><Logo className="size-10 sm:size-9" /></motion.span>
         {/* Reserve the Padded Desktop Line Height Before the First Greeting Mounts */}
-        <motion.h1 layout="position" transition={{ layout: layoutTransition }} className="relative grid min-h-[2.6em] min-w-0 max-w-full items-center text-[19px] leading-snug font-semibold tracking-tight sm:min-h-[calc(1lh+0.5rem)] sm:text-[24px]">
+        <motion.h1 layout="position" layoutDependency={greeting} transition={{ layout: layoutTransition }} className="relative grid min-h-[2.6em] min-w-0 max-w-full items-center text-[19px] leading-snug font-semibold tracking-tight sm:min-h-[calc(1lh+0.5rem)] sm:text-[24px]">
           <span className="sr-only">{GREETINGS[0]}</span>
           {/* Center the Logo and Current Greeting as One Naturally Sized Group */}
           <span aria-hidden="true" className="relative grid overflow-hidden py-1">

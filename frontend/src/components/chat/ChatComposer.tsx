@@ -1,12 +1,21 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { FiArrowUp, FiFile, FiX } from "react-icons/fi";
+import { AiOutlineFileAdd } from "react-icons/ai";
+import { FiArrowUp } from "react-icons/fi";
 import { toast } from "sonner";
+import ChatAttachmentCard from "@/components/chat/ChatAttachmentCard";
+import ChatAttachmentRail from "@/components/chat/ChatAttachmentRail";
 import ChatModelPicker from "@/components/chat/ChatModelPicker";
 import ChatToolsMenu from "@/components/chat/ChatToolsMenu";
 import type { ChatAttachment, ChatMessage, ThinkingLevel } from "@/types/chat";
+import { isImageAttachment, MAX_ATTACHMENT_SIZE, MAX_CHAT_ATTACHMENTS, prepareAttachment } from "@/utils/attachments";
+
+interface DraftAttachment extends ChatAttachment {
+  preparing: boolean;
+}
 
 interface ChatComposerProps {
   onSend: (message: ChatMessage) => void;
@@ -16,14 +25,120 @@ interface ChatComposerProps {
   onModelChange: (id: string) => void;
   onThinkingChange: (value: ThinkingLevel) => void;
   isReplying: boolean;
+  existingAttachmentCount: number;
 }
 
-export default function ChatComposer({ onSend, isDocked, model, thinking, onModelChange, onThinkingChange, isReplying }: ChatComposerProps) {
+export default function ChatComposer({ onSend, isDocked, model, thinking, onModelChange, onThinkingChange, isReplying, existingAttachmentCount }: ChatComposerProps) {
   const [message, setMessage] = useState("");
-  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const jobs = useRef(new Map<string, { controller: AbortController; url?: string }>());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const canSend = !isReplying && (message.trim().length > 0 || attachments.length > 0);
+  const canSend = !isReplying && !attachments.some((file) => file.preparing) && (message.trim().length > 0 || attachments.length > 0);
+
+  function removeAttachment(id: string) {
+    const job = jobs.current.get(id);
+    job?.controller.abort();
+    if (job?.url) URL.revokeObjectURL(job.url);
+    jobs.current.delete(id);
+    setAttachments((current) => current.filter((file) => file.id !== id));
+  }
+
+  const selectFiles = useCallback((files: FileList | null) => {
+    if (!files?.length) return;
+    const selected = Array.from(files);
+    if (selected.some((file) => file.size > MAX_ATTACHMENT_SIZE)) {
+      toast.error("Each attachment must be 20 MB or smaller.");
+      return;
+    }
+    if (existingAttachmentCount + jobs.current.size + selected.length > MAX_CHAT_ATTACHMENTS) {
+      toast.error("You can attach up to 20 files per chat.");
+      return;
+    }
+
+    const pending = selected.map((file) => {
+      const id = crypto.randomUUID();
+      const url = isImageAttachment({ name: file.name, mimeType: file.type }) ? URL.createObjectURL(file) : undefined;
+      jobs.current.set(id, { controller: new AbortController(), url });
+      return { id, name: file.name, size: file.size, mimeType: file.type, previewUrl: url, preparing: true };
+    });
+    setAttachments((current) => [...current, ...pending]);
+
+    pending.forEach((attachment, index) => {
+      const job = jobs.current.get(attachment.id)!;
+      void prepareAttachment(selected[index], job.controller.signal, job.url).then((preview) => {
+        if (job.controller.signal.aborted) return;
+        setAttachments((current) => current.map((file) => file.id === attachment.id ? { ...file, ...preview, preparing: false } : file));
+      }).catch(() => {
+        if (job.controller.signal.aborted) return;
+        jobs.current.delete(attachment.id);
+        setAttachments((current) => current.filter((file) => file.id !== attachment.id));
+        toast.error(`Could not prepare "${attachment.name}". Try another file or image format.`);
+      }).finally(() => {
+        if (job.url) URL.revokeObjectURL(job.url);
+        job.url = undefined;
+      });
+    });
+  }, [existingAttachmentCount]);
+
+  /* Cancel Work and Release Temporary Image URLs When the Draft Is Discarded */
+  useEffect(() => {
+    const pendingJobs = jobs.current;
+    return () => {
+      pendingJobs.forEach((job) => {
+        job.controller.abort();
+        if (job.url) URL.revokeObjectURL(job.url);
+      });
+      pendingJobs.clear();
+    };
+  }, []);
+
+  /* Native File Drags Anywhere in the Workspace, Without Blocking Text Drags */
+  useEffect(() => {
+    let depth = 0;
+    const isFileDrag = (event: DragEvent) => event.dataTransfer?.types.includes("Files");
+    const reset = () => { depth = 0; setDragging(false); };
+    function enter(event: DragEvent) {
+      if (!isFileDrag(event) || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      depth += 1;
+      setDragging(true);
+    }
+    function over(event: DragEvent) {
+      if (!isFileDrag(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = document.querySelector("dialog[open]") ? "none" : "copy";
+    }
+    function leave(event: DragEvent) {
+      if (!isFileDrag(event)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDragging(false);
+    }
+    function drop(event: DragEvent) {
+      if (!isFileDrag(event)) return;
+      event.preventDefault();
+      reset();
+      if (!document.querySelector("dialog[open]")) selectFiles(event.dataTransfer?.files ?? null);
+    }
+    function escape(event: KeyboardEvent) { if (event.key === "Escape") reset(); }
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    window.addEventListener("dragend", reset);
+    window.addEventListener("blur", reset);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+      window.removeEventListener("dragend", reset);
+      window.removeEventListener("blur", reset);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [selectFiles]);
 
   /* Auto-Growing Input Without Remounting the Composer */
   useLayoutEffect(() => {
@@ -36,41 +151,38 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
   /* Draft Submission & Local Attachment Selection */
   function submit() {
     if (!canSend) return;
-    onSend({ id: crypto.randomUUID(), content: message.trim(), attachments, model, thinking });
+    onSend({ id: crypto.randomUUID(), content: message.trim(), attachments: attachments.map(({ id, name, size, mimeType, previewUrl, previewWidth, previewHeight }) => ({ id, name, size, mimeType, previewUrl, previewWidth, previewHeight })), model, thinking });
+    jobs.current.clear();
     setMessage("");
     setAttachments([]);
     if (textareaRef.current) textareaRef.current.style.height = "auto";
-    textareaRef.current?.focus();
-  }
-
-  function selectFiles(files: FileList | null) {
-    if (!files) return;
-    const selected = Array.from(files);
-    if (selected.some((file) => file.size > 10 * 1024 * 1024)) {
-      toast.error("Each attachment must be 10 MB or smaller.");
-      return;
-    }
-    if (attachments.length + selected.length > 5) {
-      toast.error("You can attach up to 5 files per message.");
-      return;
-    }
-    setAttachments((current) => [...current, ...selected.map((file) => ({ id: crypto.randomUUID(), name: file.name, size: file.size }))]);
-    toast.info("Files selected for this preview. File contents are not uploaded or saved.");
+    textareaRef.current?.focus({ preventScroll: true });
   }
 
   return (
+    <>
+    {dragging && createPortal(
+      <div className="fixed inset-0 z-100 grid place-items-center bg-[var(--overlay-bg)] p-6 text-primary backdrop-blur-[4px]" role="status" aria-live="polite">
+        <div className="pointer-events-none flex w-full max-w-[400px] flex-col items-center text-center">
+          <span className="mb-4 inline-flex text-[64px]"><AiOutlineFileAdd aria-hidden="true" /></span>
+          <p className="text-base font-medium sm:text-lg">Drag files or images here to upload</p>
+          <p className="mt-2 text-xs text-secondary sm:text-sm">Max 20 files per chat at 20MB each.</p>
+        </div>
+      </div>, document.body,
+    )}
     <form className="relative rounded-[30px] p-2.5 mobile:rounded-[26px] mobile:p-2 focus-within:border-divider bg-card border border-solid border-divider" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       {/* Selected Attachments */}
       <AnimatePresence initial={false}>
       {attachments.length > 0 && (
-        <motion.ul initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} aria-label="Selected attachments" className="overflow-hidden px-2 pb-2.5 flex flex-wrap gap-2">
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0 } }} className="min-w-0 overflow-hidden">
+          <ChatAttachmentRail label="Selected attachments">
           {attachments.map((file) => (
-            <li key={file.id} className="bg-background border border-solid border-default flex max-w-full items-center gap-2 rounded-xl py-1.5 pr-1 pl-3 text-xs">
-              <FiFile className="shrink-0" /><span className="max-w-40 truncate">{file.name}</span>
-              <button type="button" className="icon-button inline-flex size-10 shrink-0 items-center justify-center rounded-full text-icon text-[20px] hover:bg-hover !size-7 !text-sm" aria-label={`Remove ${file.name}`} onClick={() => setAttachments((current) => current.filter((item) => item.id !== file.id))}><FiX /></button>
+            <li key={file.id} className="min-w-0 max-w-full">
+              <ChatAttachmentCard file={file} preparing={file.preparing} onRemove={() => removeAttachment(file.id)} />
             </li>
           ))}
-        </motion.ul>
+          </ChatAttachmentRail>
+        </motion.div>
       )}
       </AnimatePresence>
 
@@ -104,5 +216,6 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
       </div>
       <input ref={fileRef} type="file" multiple className="sr-only" tabIndex={-1} aria-label="Choose attachments" onChange={(event) => { selectFiles(event.target.files); event.target.value = ""; }} />
     </form>
+    </>
   );
 }
