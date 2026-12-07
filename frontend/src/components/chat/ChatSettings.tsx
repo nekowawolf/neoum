@@ -2,8 +2,10 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { FiCheck, FiChevronDown, FiCpu, FiDatabase, FiGlobe, FiMonitor, FiMoon, FiServer, FiSun, FiTrash2, FiX } from "react-icons/fi";
+import { FaGithub } from "react-icons/fa";
+import { FiBookOpen, FiCheck, FiChevronDown, FiCpu, FiDatabase, FiGlobe, FiInfo, FiKey, FiLock, FiMonitor, FiMoon, FiServer, FiShield, FiSun, FiTrash2, FiX } from "react-icons/fi";
 import { TbPalette, TbPuzzle } from "react-icons/tb";
+import Logo from "@/components/Logo";
 import Dialog from "@/components/ui/dialog";
 import Dropdown from "@/components/ui/dropdown";
 import { useTheme } from "@/hooks/useTheme";
@@ -26,7 +28,12 @@ const SETTINGS_SECTIONS = [
   { id: "ai-providers", label: "AI Providers", icon: FiCpu },
   { id: "remote-connections", label: "Remote Connections", icon: FiServer },
   { id: "plugins", label: "Plugins", icon: TbPuzzle },
+  { id: "secure-store", label: "Secure Store", icon: FiLock },
+  { id: "library", label: "Library", icon: FiBookOpen },
+  { id: "permission", label: "Permission", icon: FiKey },
+  { id: "access-security", label: "Access & Security", icon: FiShield },
   { id: "data", label: "Data", icon: FiDatabase },
+  { id: "about", label: "About", icon: FiInfo },
 ] as const;
 
 export default function ChatSettings({ onClose, onDeleteAll, hasChats }: ChatSettingsProps) {
@@ -64,7 +71,7 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats }: ChatSet
     }>
       <div data-settings-layout className="grid min-h-0 flex-auto grid-cols-[210px_minmax(0,1fr)] gap-6 px-5 pt-2 pb-5 mobile:grid-cols-[minmax(0,1fr)] mobile:grid-rows-[auto_minmax(0,1fr)] mobile:gap-4 mobile:px-3 mobile:pt-1 mobile:pb-3">
         <nav className="flex min-h-0 flex-col gap-1.5 overflow-y-auto mobile:min-w-0 mobile:flex-row mobile:overflow-x-auto mobile:overflow-y-hidden mobile:overscroll-x-contain mobile:border-b mobile:border-solid mobile:border-divider mobile:pb-3 mobile:[scrollbar-width:none] mobile:[&::-webkit-scrollbar]:hidden" aria-label="Settings sections">
-          {SETTINGS_SECTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" className="settings-nav-button flex items-center gap-2.5 rounded-[13px] px-3.5 py-[13px] text-left text-[14px] hover:bg-hover aria-pressed:bg-sidebar-active mobile:min-h-11 mobile:flex-none mobile:justify-center mobile:px-2 mobile:py-2.5 mobile:text-[13px] mobile:whitespace-nowrap" aria-pressed={section === id} onClick={() => setSection(id)}><Icon aria-hidden="true" />{label}</button>)}
+          {SETTINGS_SECTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" className="settings-nav-button flex shrink-0 items-center gap-2.5 rounded-[13px] px-3.5 py-[13px] text-left text-[14px] hover:bg-hover aria-pressed:bg-sidebar-active mobile:min-h-11 mobile:flex-none mobile:justify-center mobile:px-2 mobile:py-2.5 mobile:text-[13px] mobile:whitespace-nowrap" aria-pressed={section === id} onClick={() => setSection(id)}><Icon aria-hidden="true" />{label}</button>)}
         </nav>
         <div className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl px-2 pt-1.5 pb-3 [scrollbar-gutter:stable] mobile:px-1">
           {section === "appearance" && <section aria-label="Appearance">
@@ -97,7 +104,13 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats }: ChatSet
               <button ref={deleteButtonRef} type="button" className="chat-action-button min-h-10 border border-solid border-divider rounded-full px-5 py-2 text-[14px] enabled:hover:bg-hover disabled:opacity-40 danger-text flex shrink-0 items-center gap-2" disabled={!hasChats} onClick={() => setConfirmDelete(true)}><FiTrash2 aria-hidden="true" />Delete all chats</button>
             </div>
           </section>}
-          {section !== "appearance" && section !== "data" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
+          {section === "about" && <section aria-label="About Neoum" className="flex flex-col items-start gap-4 py-3">
+            <Logo className="size-12" />
+            <h3 className="text-base font-medium">About Neoum</h3>
+            <p className="text-secondary text-sm leading-6">Neoum is an open-source AI workspace that brings conversations, knowledge, and autonomous agents together. Connect your preferred AI models to research, create, and automate everyday work in a flexible, local-first environment.</p>
+            <a href="https://github.com/nekowawolf/neoum" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-solid border-divider px-5 py-2 text-[14px] hover:bg-hover" aria-label="View Neoum on GitHub (opens in a new tab)"><FaGithub aria-hidden="true" className="text-base" />View on GitHub</a>
+          </section>}
+          {section !== "appearance" && section !== "data" && section !== "about" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
             <SectionIcon aria-hidden="true" className="text-secondary text-3xl" />
             <h3 className="text-base font-medium">{activeSection.label}</h3>
             <p className="text-secondary text-sm">Coming soon</p>

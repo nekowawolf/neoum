@@ -84,7 +84,7 @@ export function useConversations() {
       const reply: ChatMessage = {
         id: crypto.randomUUID(),
         role: "assistant",
-        content: "This is a demo response from Neoum. Your message has arrived, and this preview is here to help you explore the chat animations. No AI provider is connected yet.",
+        content: "You're exploring the Neoum demo. To use Neoum locally with your preferred AI provider, visit https://github.com/nekowawolf/neoum and follow the setup instructions in the README.md",
         attachments: [],
         model: message.model,
         thinking: message.thinking,

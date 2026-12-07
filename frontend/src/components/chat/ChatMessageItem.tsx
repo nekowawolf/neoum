@@ -69,7 +69,7 @@ export default function ChatMessageItem({ message, onEdit }: ChatMessageItemProp
               <button type="submit" className="chat-action-button min-h-10 border border-solid border-divider rounded-full px-5 py-2 text-[14px] enabled:hover:bg-hover disabled:opacity-40 primary-action" disabled={!draft.trim() && draftAttachments.length === 0}>Send</button>
             </div>
           </form>
-        ) : message.content && <p className="text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] sm:text-base">{message.content}</p>}
+        ) : message.content && <p className="text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] sm:text-base">{isAssistant ? message.content.split(/(https:\/\/github\.com\/nekowawolf\/neoum)/g).map((part, index) => part === "https://github.com/nekowawolf/neoum" ? <a key={index} href={part} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">{part}</a> : part) : message.content}</p>}
         {!editing && message.attachments.length > 0 && <ul aria-label="Attachment names" className="text-secondary mt-2 space-y-2 text-xs">{message.attachments.map((file) => <li key={file.id} className="flex items-center gap-2 [overflow-wrap:anywhere]"><FiFile className="shrink-0" />{file.name}</li>)}</ul>}
         {isAssistant && message.model && <p className="text-muted mt-3 text-xs">{CHAT_MODELS.find((model) => model.id === message.model)?.name || message.model}{message.thinking ? ` · ${THINKING_OPTIONS.find((option) => option.value === message.thinking)?.label || "Medium"} effort` : ""}</p>}
       </div>
