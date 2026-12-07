@@ -12,31 +12,49 @@ import ChatSettings from "@/components/chat/ChatSettings";
 import AttachmentPreviewProvider from "@/components/chat/AttachmentPreviewProvider";
 import { useConversations } from "@/hooks/useConversations";
 import { useTheme } from "@/hooks/useTheme";
+import { useAIProviders } from "@/hooks/useAIProviders";
+import { isRealAIEnabled } from "@/lib/ai-api";
+import { selectedEffort } from "@/lib/ai-options";
 import { CHAT_MODELS, getThinkingOptions } from "@/constants/models";
 import type { ChatMessage, ThinkingLevel } from "@/types/chat";
 
 export default function ChatWorkspace() {
-  const { conversations, activeId, setActiveId, addMessage, stopResponse, retryResponse, deleteConversation, deleteAllConversations, renameConversation, togglePinConversation, editMessage, activeChat, isReplying, replyStage } = useConversations();
+  const { conversations, activeId, setActiveId, addMessage, stopResponse, retryResponse, deleteConversation, deleteAllConversations, renameConversation, togglePinConversation, editMessage, activeChat, isReplying, replyStage, showAIError } = useConversations();
+  const aiProviders = useAIProviders();
+  const realAI = isRealAIEnabled();
   useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [model, setModel] = useState<string>(CHAT_MODELS[0].id);
-  const [thinking, setThinking] = useState<ThinkingLevel>("medium");
+  const [thinking, setThinking] = useState<ThinkingLevel>(realAI ? "" : "medium");
   const [draftVersion, setDraftVersion] = useState(0);
   const [animateComposer, setAnimateComposer] = useState(true);
   const [historyMessageIds, setHistoryMessageIds] = useState<Set<string>>(() => new Set());
   const reduceMotion = useReducedMotion();
   const hasMessages = Boolean(activeChat?.messages.length);
   const previousChatRef = useRef<string | null>(null);
+  const activeModel = realAI && !aiProviders.models.some((item) => item.id === model)
+    ? aiProviders.defaultModelId || aiProviders.models[0]?.id || ""
+    : model;
+  const activeEfforts = aiProviders.models.find((item) => item.id === activeModel)?.reasoningEfforts || [];
+  const activeThinking: ThinkingLevel = realAI
+    ? selectedEffort(activeEfforts, thinking) as ThinkingLevel
+    : thinking;
 
   /* Conversation Navigation & Scroll Position */
   function selectModel(id: string) {
     setModel(id);
+    if (realAI) {
+      const efforts = aiProviders.models.find((item) => item.id === id)?.reasoningEfforts || [];
+      setThinking(selectedEffort(efforts) as ThinkingLevel);
+      return;
+    }
     if (!getThinkingOptions(id).some((option) => option.value === thinking)) setThinking("high");
   }
 
   function newChat() {
+    if (realAI) setModel("");
     setAnimateComposer(true);
     setHistoryMessageIds(new Set());
     setActiveId(null);
@@ -78,7 +96,7 @@ export default function ChatWorkspace() {
         {/* Desktop Push Layout & Stationary Mobile Workspace */}
         <ChatSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} conversations={conversations} activeId={activeId} onSelect={selectChat} onDelete={deleteConversation} onRename={renameConversation} onTogglePin={togglePinConversation} onNewChat={newChat} onSearch={() => setSearchOpen(true)} onSettings={() => setSettingsOpen(true)} />
         <div className="workspace-surface flex min-h-dvh min-w-0 flex-col ml-0 transition-[margin-left,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
-        <Header sidebarOpen={sidebarOpen} onOpenSidebar={() => setSidebarOpen((current) => !current)} onOpenSearch={() => setSearchOpen(true)} onNewChat={newChat} model={model} thinking={thinking} onModelChange={selectModel} onThinkingChange={setThinking} />
+        <Header sidebarOpen={sidebarOpen} onOpenSidebar={() => setSidebarOpen((current) => !current)} onOpenSearch={() => setSearchOpen(true)} onNewChat={newChat} model={activeModel} thinking={activeThinking} onModelChange={selectModel} onThinkingChange={setThinking} realAI={realAI} models={aiProviders.models} defaultModelId={aiProviders.defaultModelId} modelsLoading={aiProviders.loading} providerCount={aiProviders.providers.length} onSetDefaultModel={aiProviders.setDefault} onRefreshModels={aiProviders.refreshProviders} onAIError={showAIError} />
 
         {/* Welcome Screen & Conversation Content */}
         <main id="main-content" tabIndex={-1} className={`relative [overflow-anchor:none] pb-6 mx-auto flex w-full max-w-[720px] flex-1 flex-col px-4 sm:px-6 ${hasMessages ? "pt-8" : "pt-[clamp(100px,21.5dvh,220px)] [@media(max-height:600px)]:pt-10"}`}>
@@ -97,14 +115,14 @@ export default function ChatWorkspace() {
 
           {/* Animate Home/Docking Only, Never Navigation Between Saved Chats. */}
           <motion.div layout="position" layoutDependency={hasMessages} transformTemplate={reduceMotion || !animateComposer ? () => "none" : undefined} transition={{ layout: { duration: reduceMotion || !animateComposer ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] } }} className={`z-20 w-full ${hasMessages ? "sticky bottom-0 bg-background pt-3 pb-[max(12px,env(safe-area-inset-bottom))]" : "relative"}`}>
-            <ChatComposer key={draftVersion} isDocked={hasMessages} onSend={sendMessage} model={model} thinking={thinking} onModelChange={selectModel} onThinkingChange={setThinking} isReplying={isReplying} onStop={stopResponse} existingAttachmentCount={activeChat?.messages.reduce((total, message) => total + message.attachments.length, 0) ?? 0} />
+            <ChatComposer key={draftVersion} isDocked={hasMessages} onSend={sendMessage} model={activeModel} thinking={activeThinking} onModelChange={selectModel} onThinkingChange={setThinking} isReplying={isReplying} onStop={stopResponse} existingAttachmentCount={activeChat?.messages.reduce((total, message) => total + message.attachments.length, 0) ?? 0} realAI={realAI} models={aiProviders.models} defaultModelId={aiProviders.defaultModelId} modelsLoading={aiProviders.loading} providerCount={aiProviders.providers.length} onSetDefaultModel={aiProviders.setDefault} onRefreshModels={aiProviders.refreshProviders} onAIError={showAIError} />
           </motion.div>
         </main>
         </div>
 
         {/* Workspace History & Search Dialogs */}
         {searchOpen && <ChatSearch open onClose={() => setSearchOpen(false)} conversations={conversations} onSelect={selectChat} />}
-        {settingsOpen && <ChatSettings onClose={() => setSettingsOpen(false)} hasChats={conversations.length > 0} onDeleteAll={() => { deleteAllConversations(); setDraftVersion((current) => current + 1); }} />}
+        {settingsOpen && <ChatSettings onClose={() => setSettingsOpen(false)} hasChats={conversations.length > 0} onDeleteAll={() => { deleteAllConversations(); setDraftVersion((current) => current + 1); }} providers={aiProviders.providers} providersLoading={aiProviders.providersLoading} providersError={aiProviders.error} onAddProvider={async (provider) => { await aiProviders.addProvider(provider); }} onDeleteProvider={aiProviders.deleteProvider} onToggleProvider={aiProviders.updateProvider} onDefaultProvider={aiProviders.setDefaultProvider} />}
       </div>
       </AttachmentPreviewProvider>
     </MotionConfig>

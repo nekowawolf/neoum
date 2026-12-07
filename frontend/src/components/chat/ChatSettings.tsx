@@ -10,11 +10,21 @@ import Dialog from "@/components/ui/dialog";
 import Dropdown from "@/components/ui/dropdown";
 import { useTheme } from "@/hooks/useTheme";
 import type { ThemePreference } from "@/utils/darkmode";
+import AIProvidersSettings from "@/components/chat/AIProvidersSettings";
+import { isRealAIEnabled } from "@/lib/ai-api";
+import type { AIProvider } from "@/lib/ai-api";
 
 interface ChatSettingsProps {
   onClose: () => void;
   onDeleteAll: () => void;
   hasChats: boolean;
+  providers: AIProvider[];
+  providersLoading: boolean;
+  providersError: string;
+  onAddProvider: (provider: { name: string; baseUrl: string; apiKey: string }) => Promise<void>;
+  onDeleteProvider: (id: string) => Promise<void>;
+  onToggleProvider: (id: string, active: boolean) => Promise<void>;
+  onDefaultProvider: (id: string) => Promise<void>;
 }
 
 const THEMES = [
@@ -36,8 +46,9 @@ const SETTINGS_SECTIONS = [
   { id: "about", label: "About", icon: FiInfo },
 ] as const;
 
-export default function ChatSettings({ onClose, onDeleteAll, hasChats }: ChatSettingsProps) {
+export default function ChatSettings({ onClose, onDeleteAll, hasChats, providers, providersLoading, providersError, onAddProvider, onDeleteProvider, onToggleProvider, onDefaultProvider }: ChatSettingsProps) {
   const { theme, setTheme } = useTheme();
+  const realAI = isRealAIEnabled();
   const [section, setSection] = useState<(typeof SETTINGS_SECTIONS)[number]["id"]>("appearance");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
@@ -110,7 +121,12 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats }: ChatSet
             <p className="text-secondary text-sm leading-6">Neoum is an open-source AI workspace that brings conversations, knowledge, and autonomous agents together. Connect your preferred AI models to research, create, and automate everyday work in a flexible, local-first environment.</p>
             <a href="https://github.com/nekowawolf/neoum" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-solid border-divider px-5 py-2 text-[14px] hover:bg-hover" aria-label="View Neoum on GitHub (opens in a new tab)"><FaGithub aria-hidden="true" className="text-base" />View on GitHub</a>
           </section>}
-          {section !== "appearance" && section !== "data" && section !== "about" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
+          {section === "ai-providers" && (realAI ? <AIProvidersSettings providers={providers} loading={providersLoading} error={providersError} onAdd={onAddProvider} onDelete={onDeleteProvider} onToggle={onToggleProvider} onDefault={onDefaultProvider} /> : <section aria-label="AI Providers" className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
+            <FiCpu aria-hidden="true" className="text-secondary text-3xl" />
+            <h3 className="text-base font-medium">AI Providers</h3>
+            <p className="max-w-sm text-sm leading-6 text-secondary">Not available in the demo. Run Neoum locally to use this feature.</p>
+          </section>)}
+          {section !== "appearance" && section !== "data" && section !== "about" && section !== "ai-providers" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
             <SectionIcon aria-hidden="true" className="text-secondary text-3xl" />
             <h3 className="text-base font-medium">{activeSection.label}</h3>
             <p className="text-secondary text-sm">Coming soon</p>

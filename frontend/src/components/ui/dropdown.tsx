@@ -68,7 +68,7 @@ export default function Dropdown({ label, trigger, children, placement = "bottom
   </AnimatePresence>;
 
   return (
-    <div ref={rootRef} className={`composer-dropdown relative shrink-0 ${className}`} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget) && !panelRef.current?.contains(event.relatedTarget)) setIsOpen(false); }} onKeyDown={(event) => {
+    <div ref={rootRef} className={`composer-dropdown relative shrink-0 ${className}`} onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && !panelRef.current?.contains(event.relatedTarget)) setIsOpen(false); }} onKeyDown={(event) => {
       if (event.key === "Escape" && isOpen) {
         event.preventDefault();
         event.stopPropagation();

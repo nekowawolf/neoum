@@ -2,7 +2,8 @@
 
 import { useLayoutEffect, useRef } from "react";
 import { animate, useReducedMotion } from "framer-motion";
-import { getReplyRevealDuration, splitReplySentences } from "@/utils/replay";
+import { getReplyRevealDuration } from "@/utils/replay";
+import ChatMarkdown from "@/components/chat/ChatMarkdown";
 
 interface ChatReplyTextProps {
   content: string;
@@ -10,7 +11,7 @@ interface ChatReplyTextProps {
 }
 
 export default function ChatReplyText({ content, revealing }: ChatReplyTextProps) {
-  const paragraphRef = useRef<HTMLParagraphElement>(null);
+  const paragraphRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
 
   /* Measure Actual Wrapped Lines, Including Links, Rather Than Wiping Whole Sentences. */
@@ -58,8 +59,8 @@ export default function ChatReplyText({ content, revealing }: ChatReplyTextProps
   }, [content, revealing, reduceMotion]);
 
   return (
-    <p ref={paragraphRef} style={{ clipPath: revealing && !reduceMotion ? "inset(0 100% 0 0)" : "none" }} className="text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] sm:text-base">
-      {splitReplySentences(content).map((sentence, index) => <span key={index} className="block">{sentence.split(/(https:\/\/github\.com\/nekowawolf\/neoum)/g).map((part, partIndex) => part === "https://github.com/nekowawolf/neoum" ? <a key={partIndex} href={part} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">{part}</a> : part)}</span>)}
-    </p>
+    <div ref={paragraphRef} style={{ clipPath: revealing && !reduceMotion ? "inset(0 100% 0 0)" : "none" }}>
+      <ChatMarkdown content={content} />
+    </div>
   );
 }

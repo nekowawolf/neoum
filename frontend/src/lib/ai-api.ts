@@ -1,0 +1,99 @@
+"use client";
+
+import type { Conversation } from "@/types/chat";
+
+export interface AIProvider {
+  id: string;
+  name: string;
+  baseUrl: string;
+  createdAt: string;
+  updatedAt: string;
+  active: boolean;
+  isDefault: boolean;
+}
+
+export interface AIModel {
+  id: string;
+  providerId: string;
+  providerName: string;
+  name: string;
+  reasoningEfforts: string[];
+}
+
+export interface AIModelsResponse {
+  models: AIModel[];
+  defaultModelId: string | null;
+  errors: { providerId: string; message: string }[];
+}
+
+export const AI_BACKEND_URL =
+  process.env.NEXT_PUBLIC_NEOUM_BACKEND_URL?.trim().replace(/\/$/, "") ?? "";
+
+export function isRealAIEnabled() {
+  return Boolean(AI_BACKEND_URL);
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!AI_BACKEND_URL) throw new Error("Connect Neoum to its self-hosted backend to continue.");
+  let response: Response;
+  try {
+    response = await fetch(`${AI_BACKEND_URL}${path}`, {
+      ...init,
+      signal: init?.signal ?? AbortSignal.timeout(path === "/api/models/test" ? 100_000 : 30_000),
+      headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+      cache: "no-store",
+    });
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === "TimeoutError") throw new Error("The request took too long. Please try again.");
+    if (init?.signal?.aborted) throw cause;
+    throw new Error("Could not connect to the Neoum backend. Check that it is running.");
+  }
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+    const detail = typeof body?.detail === "string" ? body.detail : `The Neoum backend returned HTTP ${response.status}.`;
+    throw new Error(detail);
+  }
+  return (response.status === 204 ? undefined : response.json()) as Promise<T>;
+}
+
+export const aiApi = {
+  listProviders: () => request<AIProvider[]>("/api/providers"),
+  addProvider: (input: { name: string; baseUrl: string; apiKey: string }) =>
+    request<AIProvider>("/api/providers", { method: "POST", body: JSON.stringify(input) }),
+  deleteProvider: (id: string) => request<void>(`/api/providers/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  validateProvider: (input: { name: string; baseUrl: string; apiKey: string }) => request<{ ok: boolean }>("/api/providers/validate", { method: "POST", body: JSON.stringify(input) }),
+  updateProvider: (id: string, active: boolean) => request<AIProvider>(`/api/providers/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ active }) }),
+  setDefaultProvider: (providerId: string) => request<void>("/api/providers/default", { method: "PUT", body: JSON.stringify({ providerId }) }),
+  testModel: (modelId: string, reasoningEffort: string) => request<{ ok: boolean }>("/api/models/test", { method: "POST", body: JSON.stringify({ modelId, reasoningEffort }) }),
+  listModels: (signal?: AbortSignal) => request<AIModelsResponse>("/api/models", { signal }),
+  setDefaultModel: (modelId: string) =>
+    request<void>("/api/models/default", { method: "PUT", body: JSON.stringify({ modelId }) }),
+  listConversations: () => request<Conversation[]>("/api/conversations"),
+  deleteConversation: (id: string) => request<void>(`/api/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  deleteAllConversations: () => request<void>("/api/conversations", { method: "DELETE" }),
+  updateConversation: (id: string, update: { title?: string; pinned?: boolean }) =>
+    request<Conversation>(`/api/conversations/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(update) }),
+  editMessage: (conversationId: string, messageId: string, content: string) =>
+    request<Conversation>(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`, { method: "PUT", body: JSON.stringify({ content }) }),
+  sendMessage: (input: { conversationId: string | null; userMessageId: string; assistantMessageId: string; content: string; modelId: string; reasoningEffort: string }, signal: AbortSignal) =>
+    fetch(`${AI_BACKEND_URL}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify(input),
+      signal,
+    }),
+};
+
+export function readSseEvent(block: string): { type: string; [key: string]: unknown } | null {
+  const data = block.split("\n").find((line) => line.startsWith("data:"))?.slice(5).trim();
+  if (!data) return null;
+  try {
+    const parsed: unknown = JSON.parse(data);
+    return parsed && typeof parsed === "object" && "type" in parsed && typeof parsed.type === "string"
+      ? parsed as { type: string; [key: string]: unknown }
+      : null;
+  } catch {
+    return null;
+  }
+}

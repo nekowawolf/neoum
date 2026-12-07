@@ -11,6 +11,7 @@ import ChatAttachmentRail from "@/components/chat/ChatAttachmentRail";
 import ChatModelPicker from "@/components/chat/ChatModelPicker";
 import ChatToolsMenu from "@/components/chat/ChatToolsMenu";
 import type { ChatAttachment, ChatMessage, ThinkingLevel } from "@/types/chat";
+import type { AIModel } from "@/lib/ai-api";
 import { isImageAttachment, MAX_ATTACHMENT_SIZE, MAX_CHAT_ATTACHMENTS, prepareAttachment } from "@/utils/attachments";
 import { releaseAttachmentFile, retainAttachmentFile } from "@/utils/attachmentFiles";
 
@@ -28,9 +29,17 @@ interface ChatComposerProps {
   isReplying: boolean;
   onStop: () => void;
   existingAttachmentCount: number;
+  realAI?: boolean;
+  models?: AIModel[];
+  defaultModelId?: string | null;
+  modelsLoading?: boolean;
+  providerCount?: number;
+  onSetDefaultModel?: (id: string) => Promise<void>;
+  onRefreshModels?: () => Promise<unknown>;
+  onAIError?: (message: string) => void;
 }
 
-export default function ChatComposer({ onSend, isDocked, model, thinking, onModelChange, onThinkingChange, isReplying, onStop, existingAttachmentCount }: ChatComposerProps) {
+export default function ChatComposer({ onSend, isDocked, model, thinking, onModelChange, onThinkingChange, isReplying, onStop, existingAttachmentCount, realAI, models, defaultModelId, modelsLoading, providerCount, onSetDefaultModel, onRefreshModels, onAIError }: ChatComposerProps) {
   const [message, setMessage] = useState("");
   const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -214,9 +223,9 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
         }}
       />
 
-      {/* Demo Model Picker & Send Action */}
+      {/* Model Picker & Send Action */}
       <div className="flex min-w-0 items-center gap-1.5 mobile:col-start-3 mobile:justify-end mobile:gap-1">
-        <div className="composer-model-picker"><ChatModelPicker model={model} thinking={thinking} onModelChange={onModelChange} onThinkingChange={onThinkingChange} placement={isDocked ? "top" : "bottom"} /></div>
+        <div className="composer-model-picker"><ChatModelPicker model={model} thinking={thinking} onModelChange={onModelChange} onThinkingChange={onThinkingChange} placement={isDocked ? "top" : "bottom"} realAI={realAI} models={models} defaultModelId={defaultModelId} modelsLoading={modelsLoading} providerCount={providerCount} onSetDefault={onSetDefaultModel} onRefreshModels={onRefreshModels} onError={onAIError} /></div>
         {isReplying ? <button type="button" className="inline-flex size-9 items-center justify-center rounded-full bg-send text-white enabled:hover:bg-send-hover" aria-label="Stop response" title="Stop response" onClick={onStop}><FiSquare className="size-3.5 fill-current" aria-hidden="true" /></button> : <button type="submit" disabled={!canSend} className="inline-flex size-9 items-center justify-center rounded-full bg-send text-white text-[21px] enabled:hover:bg-send-hover disabled:opacity-40" aria-label="Send message" title="Send message"><FiArrowUp aria-hidden="true" /></button>}
       </div>
       </div>

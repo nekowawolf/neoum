@@ -1,0 +1,261 @@
+"""Streaming OpenAI-compatible chat with durable local conversation history."""
+
+import asyncio
+import json
+import logging
+import sqlite3
+from time import monotonic
+from collections.abc import AsyncIterator
+from uuid import uuid4
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
+
+from app.context import build_system_prompt
+from app.database import database, now_iso
+from app.services.models import fetch_models
+from app.schemas import ChatRequest
+from app.security import decrypt_api_key
+
+router = APIRouter(prefix="/api/chat", tags=["chat"])
+logger = logging.getLogger(__name__)
+CHAT_TIMEOUT = httpx.Timeout(300.0, connect=10.0, read=300.0, write=30.0, pool=10.0)
+
+
+def _event(event_type: str, **data: object) -> bytes:
+    """Format one UTF-8 server-sent event for the browser's streaming reader."""
+    payload = json.dumps({"type": event_type, **data}, ensure_ascii=False)
+    return f"data: {payload}\n\n".encode("utf-8")
+
+
+def _update_assistant(message_id: str, content: str, status_value: str, reasoning: str = "", elapsed_ms: int | None = None) -> None:
+    """Persist a partial, completed, stopped, or failed assistant response."""
+    with database() as connection:
+        connection.execute(
+            "UPDATE messages SET content = ?, status = ?, reasoning = ?, elapsed_ms = ? WHERE id = ?",
+            (content, status_value, reasoning, elapsed_ms, message_id),
+        )
+        connection.execute(
+            """UPDATE conversations SET updated_at = ?
+               WHERE id = (SELECT conversation_id FROM messages WHERE id = ?)""",
+            (now_iso(), message_id),
+        )
+
+
+def _extract_text(delta: object) -> str:
+    """Read plain-text deltas from common OpenAI-compatible chat-completion chunks."""
+    if isinstance(delta, str):
+        return delta
+    if isinstance(delta, list):
+        return "".join(
+            part["text"]
+            for part in delta
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+        )
+    return ""
+
+
+def _upstream_error_message(error: Exception) -> str:
+    """Return a useful, credential-safe chat error without exposing upstream bodies."""
+    if isinstance(error, httpx.TimeoutException):
+        return "The AI provider timed out. Try again or choose another model."
+    if isinstance(error, httpx.ConnectError):
+        return "Neoum could not connect to the AI provider. Check its Base URL and try again."
+    if isinstance(error, httpx.HTTPStatusError):
+        if error.response.status_code in {401, 403}:
+            return "The AI provider rejected its API key. Check the key in AI Providers."
+        if error.response.status_code == 429:
+            return "The AI provider rate limit or account quota was reached. Try again later."
+        return f"The AI provider returned HTTP {error.response.status_code}. Check its settings and retry."
+    if isinstance(error, (json.JSONDecodeError, ValueError)):
+        return "The AI provider returned an invalid streaming response. Check compatibility and retry."
+    return "The AI provider request failed. Check its connection and retry."
+
+
+async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator[bytes]:
+    """Persist the prompt and forward provider deltas while saving final response text."""
+    started_at = monotonic()
+    conversation_id = str(payload.conversation_id or uuid4())
+    user_message_id = str(payload.user_message_id)
+    assistant_message_id = str(payload.assistant_message_id)
+    model_provider_id, separator, provider_model_id = payload.model_id.partition(":")
+
+    with database() as connection:
+        now = now_iso()
+        connection.execute(
+            """INSERT INTO conversations (id, title, created_at, updated_at)
+               VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at""",
+            (conversation_id, payload.content.strip()[:60] or "New conversation", now, now),
+        )
+        next_position = connection.execute(
+            "SELECT COALESCE(MAX(position), -1) + 1 AS position FROM messages WHERE conversation_id = ?",
+            (conversation_id,),
+        ).fetchone()["position"]
+        existing_user = connection.execute(
+            "SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND role = 'user'",
+            (user_message_id, conversation_id),
+        ).fetchone()
+        if existing_user:
+            next_position = connection.execute(
+                "SELECT position FROM messages WHERE id = ?", (user_message_id,)
+            ).fetchone()["position"]
+            connection.execute(
+                "UPDATE messages SET content = ? WHERE id = ?",
+                (payload.content, user_message_id),
+            )
+            next_position += 1
+        else:
+            connection.execute(
+                """INSERT INTO messages (id, conversation_id, role, content, model_id, created_at, position)
+                   VALUES (?, ?, 'user', ?, ?, ?, ?)""",
+                (user_message_id, conversation_id, payload.content, payload.model_id, now, next_position),
+            )
+            next_position += 1
+
+        assistant_row = connection.execute(
+            "SELECT id, position FROM messages WHERE id = ? AND conversation_id = ? AND role = 'assistant'",
+            (assistant_message_id, conversation_id),
+        ).fetchone()
+        if assistant_row:
+            next_position = assistant_row["position"]
+        connection.execute(
+            """INSERT INTO messages (id, conversation_id, role, content, model_id, status, created_at, position)
+               VALUES (?, ?, 'assistant', '', ?, 'complete', ?, ?)
+               ON CONFLICT(id) DO UPDATE SET content = '', status = 'complete', model_id = excluded.model_id,
+               reasoning = '', elapsed_ms = NULL""",
+            (assistant_message_id, conversation_id, payload.model_id, now, next_position),
+        )
+        assistant_position = connection.execute(
+            "SELECT position FROM messages WHERE id = ?", (assistant_message_id,)
+        ).fetchone()["position"]
+        history_rows = connection.execute(
+            """SELECT role, content FROM messages WHERE conversation_id = ? AND id != ?
+               AND position < ?
+               ORDER BY position""",
+            (conversation_id, assistant_message_id, assistant_position),
+        ).fetchall()
+        system_prompt = build_system_prompt(connection)
+        connection.execute("UPDATE messages SET reasoning_effort = ? WHERE id IN (?, ?)", (payload.reasoning_effort or None, user_message_id, assistant_message_id))
+
+    if not separator or not model_provider_id or not provider_model_id:
+        message = "Connect an AI provider in Settings to start chatting."
+        _update_assistant(assistant_message_id, message, "error")
+        yield _event("error", message=message, conversationId=conversation_id)
+        return
+
+    with database() as connection:
+        provider_row = connection.execute(
+            """SELECT id, name, base_url, encrypted_api_key, created_at, updated_at, active
+               FROM providers WHERE id = ?""",
+            (model_provider_id,),
+        ).fetchone()
+    if provider_row is None:
+        message = "The selected AI provider no longer exists. Choose another model and try again."
+        _update_assistant(assistant_message_id, message, "error")
+        yield _event("error", message=message, conversationId=conversation_id)
+        return
+    provider = dict(provider_row)
+
+    upstream: httpx.Response | None = None
+    try:
+        if not provider["active"]:
+            raise HTTPException(status_code=409, detail="This provider is inactive. Enable it in Settings or choose another model.")
+        api_key = decrypt_api_key(provider["encrypted_api_key"])
+        available_models = await fetch_models(
+            request.app.state.http_client, provider["base_url"], api_key
+        )
+        selected = next((model for model in available_models if model["id"] == provider_model_id), None)
+        if not selected:
+            raise HTTPException(status_code=422, detail="The selected model is no longer available.")
+        body = {"model": provider_model_id, "messages": [], "stream": True}
+        if payload.reasoning_effort:
+            if payload.reasoning_effort not in selected["reasoningEfforts"]:
+                raise HTTPException(status_code=422, detail="This model does not support that effort level. Select another effort and retry.")
+            body["reasoning_effort"] = payload.reasoning_effort
+        upstream_messages = [{"role": "system", "content": system_prompt}]
+        upstream_messages.extend({"role": row["role"], "content": row["content"]} for row in history_rows)
+        body["messages"] = upstream_messages
+        client: httpx.AsyncClient = request.app.state.http_client
+        upstream_request = client.build_request(
+            "POST",
+            f"{provider['base_url']}/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}", "Accept": "text/event-stream"},
+            json=body,
+            timeout=CHAT_TIMEOUT,
+        )
+        upstream = await client.send(upstream_request, stream=True)
+        upstream.raise_for_status()
+    except HTTPException as error:
+        if upstream is not None:
+            await upstream.aclose()
+        message = error.detail if isinstance(error.detail, str) else "The selected model is unavailable."
+        _update_assistant(assistant_message_id, message, "error")
+        yield _event("error", message=message, conversationId=conversation_id)
+        return
+    except (httpx.HTTPError, ValueError) as error:
+        if upstream is not None:
+            await upstream.aclose()
+        logger.warning("AI provider request could not start: %s", type(error).__name__)
+        message = _upstream_error_message(error)
+        _update_assistant(assistant_message_id, message, "error")
+        yield _event("error", message=message, conversationId=conversation_id)
+        return
+
+    response_text = ""
+    reasoning_text = ""
+    finished = False
+    yield _event("start", conversationId=conversation_id, assistantMessageId=assistant_message_id)
+    try:
+        async for line in upstream.aiter_lines():
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                finished = True
+                break
+            try:
+                chunk = json.loads(data)
+                choices = chunk.get("choices", [])
+                if not choices or not isinstance(choices[0], dict):
+                    continue
+                delta = choices[0].get("delta", {})
+                text = _extract_text(delta.get("content")) if isinstance(delta, dict) else ""
+                reasoning = (
+                    _extract_text(delta.get("reasoning_content")) or _extract_text(delta.get("reasoning"))
+                ) if isinstance(delta, dict) else ""
+            except (json.JSONDecodeError, AttributeError, TypeError, KeyError):
+                continue
+            if reasoning:
+                reasoning_text += reasoning
+                yield _event("reasoning", text=reasoning)
+            if text:
+                response_text += text
+                yield _event("delta", text=text)
+        elapsed_ms = max(0, round((monotonic() - started_at) * 1000))
+        _update_assistant(assistant_message_id, response_text, "complete" if finished else "stopped", reasoning_text, elapsed_ms)
+        yield _event("done", stopped=not finished, conversationId=conversation_id, elapsedMs=elapsed_ms)
+    except asyncio.CancelledError:
+        _update_assistant(assistant_message_id, response_text, "stopped", reasoning_text, max(0, round((monotonic() - started_at) * 1000)))
+        raise
+    except httpx.HTTPError as error:
+        message = _upstream_error_message(error)
+        content = f"{response_text}\n\n{message}" if response_text else message
+        elapsed_ms = max(0, round((monotonic() - started_at) * 1000))
+        _update_assistant(assistant_message_id, content, "error", reasoning_text, elapsed_ms)
+        yield _event("error", message=message, conversationId=conversation_id, elapsedMs=elapsed_ms)
+    finally:
+        await upstream.aclose()
+
+
+@router.post("")
+async def create_chat_completion(payload: ChatRequest, request: Request) -> StreamingResponse:
+    """Stream model output and persist user and assistant messages to SQLite."""
+    return StreamingResponse(
+        _stream_reply(request, payload),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
+    )

@@ -15,12 +15,17 @@ export interface ChatMessage {
   attachments: ChatAttachment[];
   model?: string;
   thinking?: ThinkingLevel;
+  reasoning?: string;
+  elapsedMs?: number | null;
+  startedAt?: number;
   deepThink?: boolean;
   search?: boolean;
   stopped?: boolean;
+  error?: boolean;
+  createdAt?: string;
 }
 
-export type ThinkingLevel = "light" | "medium" | "high" | "max";
+export type ThinkingLevel = "" | "light" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
 
 export interface Conversation {
   id: string;

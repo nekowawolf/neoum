@@ -1,0 +1,148 @@
+"""Small SQLite access layer with explicit connections and foreign keys."""
+
+import sqlite3
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Iterator
+
+from app.config import get_settings
+
+
+def now_iso() -> str:
+    """Return a timezone-aware timestamp suitable for durable records."""
+    return datetime.now(UTC).isoformat()
+
+
+def connect() -> sqlite3.Connection:
+    """Open a short-lived SQLite connection for one API operation."""
+    path = get_settings().database_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(path, timeout=15)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA busy_timeout = 15000")
+    return connection
+
+
+@contextmanager
+def database() -> Iterator[sqlite3.Connection]:
+    """Commit a database operation atomically and always close its connection."""
+    connection = connect()
+    try:
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def initialize_database() -> None:
+    """Create the local workspace schema and enable concurrent-reader support."""
+    path = get_settings().database_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(path, timeout=15)
+    try:
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS providers (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                base_url TEXT NOT NULL,
+                encrypted_api_key TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS conversations (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS messages (
+                id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+                content TEXT NOT NULL DEFAULT '',
+                model_id TEXT,
+                status TEXT NOT NULL DEFAULT 'complete' CHECK (status IN ('complete', 'error', 'stopped')),
+                created_at TEXT NOT NULL,
+                position INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS messages_by_conversation
+                ON messages(conversation_id, position);
+            CREATE INDEX IF NOT EXISTS conversations_by_updated_at
+                ON conversations(updated_at DESC);
+            """
+        )
+        provider_columns = {row[1] for row in connection.execute("PRAGMA table_info(providers)")}
+        if "active" not in provider_columns:
+            connection.execute("ALTER TABLE providers ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
+        message_columns = {row[1] for row in connection.execute("PRAGMA table_info(messages)")}
+        if "reasoning_effort" not in message_columns:
+            connection.execute("ALTER TABLE messages ADD COLUMN reasoning_effort TEXT")
+        if "reasoning" not in message_columns:
+            connection.execute("ALTER TABLE messages ADD COLUMN reasoning TEXT NOT NULL DEFAULT ''")
+        if "elapsed_ms" not in message_columns:
+            connection.execute("ALTER TABLE messages ADD COLUMN elapsed_ms INTEGER")
+        if not connection.execute("SELECT 1 FROM settings WHERE key = 'default_provider_id'").fetchone():
+            provider = connection.execute("SELECT id FROM providers WHERE active = 1 ORDER BY created_at LIMIT 1").fetchone()
+            if provider:
+                connection.execute("INSERT INTO settings (key, value) VALUES ('default_provider_id', ?)", (provider[0],))
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def row_to_conversation(connection: sqlite3.Connection, row: sqlite3.Row) -> dict:
+    """Serialize a conversation and its message history for the Next.js client."""
+    messages = connection.execute(
+        """SELECT id, role, content, model_id, status, created_at, reasoning_effort, reasoning, elapsed_ms
+           FROM messages WHERE conversation_id = ? ORDER BY position""",
+        (row["id"],),
+    ).fetchall()
+    updated_at = datetime.fromisoformat(row["updated_at"]).timestamp() * 1000
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "updatedAt": updated_at,
+        "pinned": bool(row["pinned"]),
+        "messages": [
+            {
+                "id": message["id"],
+                "role": message["role"],
+                "content": message["content"],
+                "attachments": [],
+                "model": message["model_id"],
+                "thinking": message["reasoning_effort"],
+                "reasoning": message["reasoning"],
+                "elapsedMs": message["elapsed_ms"],
+                "error": message["status"] == "error",
+                "stopped": message["status"] == "stopped",
+                "createdAt": message["created_at"],
+            }
+            for message in messages
+        ],
+    }
+
+
+def get_conversation(connection: sqlite3.Connection, conversation_id: str) -> dict | None:
+    """Return one conversation with messages, or ``None`` when it does not exist."""
+    row = connection.execute(
+        "SELECT id, title, pinned, updated_at FROM conversations WHERE id = ?",
+        (conversation_id,),
+    ).fetchone()
+    return row_to_conversation(connection, row) if row else None

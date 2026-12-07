@@ -7,6 +7,7 @@ import { isStoredImagePreview } from "@/utils/attachments";
 import { releaseAttachmentFile } from "@/utils/attachmentFiles";
 import { getReplyRevealDuration, REPLY_THINKING_MS } from "@/utils/replay";
 import type { ChatAttachment, ChatMessage, Conversation } from "@/types/chat";
+import { aiApi, isRealAIEnabled, readSseEvent } from "@/lib/ai-api";
 
 const STORAGE_KEY = "neoum-conversations";
 const subscribeToHydration = () => () => {};
@@ -20,6 +21,8 @@ function isConversation(value: unknown): value is Conversation {
     message && typeof message.id === "string" && typeof message.content === "string" &&
     (message.role === undefined || message.role === "user" || message.role === "assistant") &&
     (message.model === undefined || typeof message.model === "string") &&
+    (message.reasoning === undefined || typeof message.reasoning === "string") &&
+    (message.elapsedMs == null || (Number.isFinite(message.elapsedMs) && message.elapsedMs >= 0)) &&
     (message.thinking === undefined || ["light", "medium", "high", "max", "off", "standard", "extended"].includes(message.thinking)) &&
     (message.deepThink === undefined || typeof message.deepThink === "boolean") &&
     (message.search === undefined || typeof message.search === "boolean") &&
@@ -44,39 +47,56 @@ function readConversations(): Conversation[] {
 }
 
 export function useConversations() {
+  const realAI = isRealAIEnabled();
   // Stored history is revealed only after the server markup has hydrated.
   const hydrated = useSyncExternalStore(subscribeToHydration, clientSnapshot, serverSnapshot);
-  const [conversations, setConversations] = useState<Conversation[]>(readConversations);
+  const [conversations, setConversations] = useState<Conversation[]>(() => realAI ? [] : readConversations());
   const [activeId, setActiveId] = useState<string | null>(null);
   const [pendingIds, setPendingIds] = useState<string[]>([]);
   const [replyStages, setReplyStages] = useState<Record<string, { messageId: string; phase: "thinking" | "revealing" }>>({});
   const replyTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const runningReplies = useRef(new Map<string, { reply: ChatMessage; startedAt?: number }>());
+  const remoteControllers = useRef(new Map<string, AbortController>());
+  const [historyLoading, setHistoryLoading] = useState(realAI);
 
-  /* Cancel Demo Responses When the Workspace Unmounts */
+  /* Load Remote History and Cancel Pending Replies When the Workspace Unmounts */
+  useEffect(() => {
+    if (!realAI) return;
+    let alive = true;
+    aiApi.listConversations().then((saved) => {
+      if (alive) setConversations(saved);
+    }).catch((error: unknown) => {
+      if (alive) toast.error(error instanceof Error ? error.message : "Chat history could not be loaded.", { id: "chat-storage" });
+    }).finally(() => { if (alive) setHistoryLoading(false); });
+    return () => { alive = false; };
+  }, [realAI]);
+
   useEffect(() => {
     const timers = replyTimers.current;
     const running = runningReplies.current;
+    const controllers = remoteControllers.current;
     return () => {
       timers.forEach(clearTimeout);
       timers.clear();
       running.clear();
+      controllers.forEach((controller) => controller.abort());
+      controllers.clear();
     };
   }, []);
 
   /* Local Conversation Storage */
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || realAI) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations));
     } catch {
       toast.error("Chat history could not be saved on this device.", { id: "chat-storage" });
     }
-  }, [conversations, hydrated]);
+  }, [conversations, hydrated, realAI]);
 
   function addMessage(message: ChatMessage) {
     const id = activeId || crypto.randomUUID();
-    if (replyTimers.current.has(id)) return;
+    if (runningReplies.current.has(id)) return;
     setConversations((current) => {
       const existing = current.find((chat) => chat.id === id);
       const conversation: Conversation = {
@@ -89,13 +109,23 @@ export function useConversations() {
       return [conversation, ...current.filter((chat) => chat.id !== id)];
     });
     setActiveId(id);
+    if (realAI) {
+      startRemoteReply(id, message, crypto.randomUUID(), message.id);
+      return;
+    }
     startReply(id, message);
   }
 
   function finishReply(id: string) {
+    const running = runningReplies.current.get(id);
+    if (running?.reply.startedAt) {
+      const completed = { ...running.reply, elapsedMs: running.reply.elapsedMs ?? Math.max(0, Date.now() - running.reply.startedAt) };
+      setConversations((current) => current.map((chat) => chat.id === id ? { ...chat, messages: chat.messages.map((message) => message.id === completed.id ? completed : message) } : chat));
+    }
     clearTimeout(replyTimers.current.get(id));
     replyTimers.current.delete(id);
     runningReplies.current.delete(id);
+    remoteControllers.current.delete(id);
     setReplyStages((current) => { const next = { ...current }; delete next[id]; return next; });
     setPendingIds((current) => current.filter((pendingId) => pendingId !== id));
   }
@@ -108,6 +138,7 @@ export function useConversations() {
       attachments: [],
       model: message.model,
       thinking: message.thinking,
+      startedAt: Date.now(),
     };
     runningReplies.current.set(id, { reply });
     setReplyStages((current) => ({ ...current, [id]: { messageId: replyId, phase: "thinking" } }));
@@ -126,9 +157,21 @@ export function useConversations() {
     if (!activeId) return;
     const running = runningReplies.current.get(activeId);
     if (!running) return;
+    const remoteController = remoteControllers.current.get(activeId);
+    if (remoteController) {
+      const stopped = { ...running.reply, stopped: true, elapsedMs: running.reply.startedAt ? Math.max(0, Date.now() - running.reply.startedAt) : undefined };
+      remoteController.abort();
+      finishReply(activeId);
+      setConversations((current) => current.map((chat) => chat.id === activeId ? {
+        ...chat,
+        updatedAt: Date.now(),
+        messages: chat.messages.map((message) => message.id === stopped.id ? stopped : message),
+      } : chat));
+      return;
+    }
     // Keep only the already-revealed portion, never reveal the rest on cancellation.
     const progress = running.startedAt ? Math.min(1, (Date.now() - running.startedAt) / getReplyRevealDuration(running.reply.content)) : 0;
-    const stopped = { ...running.reply, content: running.reply.content.slice(0, Math.floor(running.reply.content.length * progress)).trimEnd(), stopped: true };
+    const stopped = { ...running.reply, content: running.reply.content.slice(0, Math.floor(running.reply.content.length * progress)).trimEnd(), stopped: true, elapsedMs: running.reply.startedAt ? Math.max(0, Date.now() - running.reply.startedAt) : undefined };
     finishReply(activeId);
     setConversations((current) => current.map((chat) => chat.id === activeId ? { ...chat, updatedAt: Date.now(), messages: chat.messages.some((message) => message.id === stopped.id) ? chat.messages.map((message) => message.id === stopped.id ? stopped : message) : [...chat.messages, stopped] } : chat));
   }
@@ -141,11 +184,26 @@ export function useConversations() {
     if (!chat || !original || original.role !== "assistant") return;
     const prompt = chat.messages.slice(0, index).reverse().find((message) => message.role !== "assistant");
     if (!prompt) return;
+    if (realAI) {
+      const retry = { ...prompt, model: original.model || prompt.model };
+      startRemoteReply(activeId, retry, messageId, prompt.id);
+      return;
+    }
     setConversations((current) => current.map((item) => item.id === activeId ? { ...item, messages: item.messages.map((message) => message.id === messageId ? { ...message, content: "", stopped: undefined } : message) } : item));
     startReply(activeId, { ...prompt, model: original.model, thinking: original.thinking }, messageId);
   }
 
   function deleteConversation(id: string) {
+    if (realAI) {
+      void aiApi.deleteConversation(id).then(() => {
+        conversations.find((chat) => chat.id === id)?.messages.forEach((message) => message.attachments.forEach((file) => releaseAttachmentFile(file.id)));
+        finishReply(id);
+        setConversations((current) => current.filter((chat) => chat.id !== id));
+        if (activeId === id) setActiveId(null);
+        toast.success("Conversation deleted.");
+      }).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Conversation could not be deleted."));
+      return;
+    }
     conversations.find((chat) => chat.id === id)?.messages.forEach((message) => message.attachments.forEach((file) => releaseAttachmentFile(file.id)));
     finishReply(id);
     setConversations((current) => current.filter((chat) => chat.id !== id));
@@ -155,6 +213,22 @@ export function useConversations() {
 
   /* Local History Actions Preserve Messages and Pending Replies */
   function deleteAllConversations() {
+    if (realAI) {
+      void aiApi.deleteAllConversations().then(() => {
+        conversations.forEach((chat) => chat.messages.forEach((message) => message.attachments.forEach((file) => releaseAttachmentFile(file.id))));
+        replyTimers.current.forEach(clearTimeout);
+        replyTimers.current.clear();
+        remoteControllers.current.forEach((controller) => controller.abort());
+        remoteControllers.current.clear();
+        runningReplies.current.clear();
+        setPendingIds([]);
+        setReplyStages({});
+        setConversations([]);
+        setActiveId(null);
+        toast.success("All chats deleted.");
+      }).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Chats could not be deleted."));
+      return;
+    }
     conversations.forEach((chat) => chat.messages.forEach((message) => message.attachments.forEach((file) => releaseAttachmentFile(file.id))));
     replyTimers.current.forEach(clearTimeout);
     replyTimers.current.clear();
@@ -169,10 +243,23 @@ export function useConversations() {
   function renameConversation(id: string, title: string) {
     const trimmed = title.trim();
     if (!trimmed || title.length > 50) return;
+    if (realAI) {
+      void aiApi.updateConversation(id, { title: trimmed }).then((conversation) => {
+        setConversations((current) => current.map((chat) => chat.id === id ? { ...chat, title: conversation.title } : chat));
+      }).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Conversation could not be renamed."));
+      return;
+    }
     setConversations((current) => current.map((chat) => chat.id === id ? { ...chat, title: trimmed } : chat));
   }
 
   function togglePinConversation(id: string) {
+    if (realAI) {
+      const pinned = !conversations.find((chat) => chat.id === id)?.pinned;
+      void aiApi.updateConversation(id, { pinned }).then((conversation) => {
+        setConversations((current) => current.map((chat) => chat.id === id ? { ...chat, pinned: conversation.pinned } : chat));
+      }).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Conversation could not be updated."));
+      return;
+    }
     setConversations((current) => current.map((chat) => chat.id === id ? { ...chat, pinned: !chat.pinned } : chat));
   }
 
@@ -183,11 +270,132 @@ export function useConversations() {
     });
     setConversations((current) => current.map((chat) => chat.id === conversationId ? {
       ...chat,
-      messages: chat.messages.map((message) => message.id === messageId ? { ...message, content: content.trim(), attachments } : message),
+      messages: chat.messages.flatMap((message, index, messages) => {
+        if (message.id === messageId) return [{ ...message, content: content.trim(), attachments }];
+        if (message.role === "assistant" && index > messages.findIndex((item) => item.id === messageId)) {
+          const nextUser = messages.findIndex((item, nextIndex) => nextIndex > messages.findIndex((entry) => entry.id === messageId) && item.role === "user");
+          if (nextUser === -1 || index < nextUser) return [];
+        }
+        return [message];
+      }),
     } : chat));
+    if (realAI) {
+      void aiApi.editMessage(conversationId, messageId, content.trim()).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Message could not be saved."));
+    }
   }
 
-  const sortedConversations = hydrated ? [...conversations].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt) : [];
+  function startRemoteReply(conversationId: string, prompt: ChatMessage, assistantId: string, userMessageId: string) {
+    const controller = new AbortController();
+    const reply: ChatMessage = {
+      id: assistantId,
+      role: "assistant",
+      content: "",
+      attachments: [],
+      model: prompt.model,
+      thinking: prompt.thinking,
+      reasoning: "",
+      startedAt: Date.now(),
+    };
+    const request = { conversationId, userMessageId, assistantMessageId: assistantId, content: prompt.content.trim(), modelId: prompt.model || "", reasoningEffort: prompt.thinking || "" };
+    remoteControllers.current.get(conversationId)?.abort();
+    remoteControllers.current.set(conversationId, controller);
+    runningReplies.current.set(conversationId, { reply, startedAt: Date.now() });
+    setPendingIds((current) => current.includes(conversationId) ? current : [...current, conversationId]);
+    setReplyStages((current) => ({ ...current, [conversationId]: { messageId: assistantId, phase: "thinking" } }));
+    setConversations((current) => current.map((chat) => chat.id === conversationId ? {
+      ...chat,
+      messages: chat.messages.some((message) => message.id === assistantId)
+        ? chat.messages.map((message) => message.id === assistantId ? reply : message)
+        : [...chat.messages, reply],
+    } : chat));
 
-  return { conversations: sortedConversations, activeId, setActiveId, addMessage, stopResponse, retryResponse, deleteConversation, deleteAllConversations, renameConversation, togglePinConversation, editMessage, replyStage: activeId ? replyStages[activeId] : undefined, isReplying: activeId !== null && pendingIds.includes(activeId), activeChat: conversations.find((chat) => chat.id === activeId) };
+    void (async () => {
+      try {
+        if (!prompt.model && prompt.attachments.length > 0) {
+          throw new Error("Connect an AI provider in Settings to start chatting.");
+        }
+        if (prompt.attachments.length > 0) {
+          throw new Error("File attachments are not supported by the connected AI yet. Remove the attachments and send your message again.");
+        }
+        const response = await aiApi.sendMessage(request, controller.signal);
+        if (!response.ok) {
+          const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+          throw new Error(typeof body?.detail === "string" ? body.detail : `The Neoum backend returned HTTP ${response.status}.`);
+        }
+        if (!response.body) throw new Error("The Neoum backend did not return a chat stream.");
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let failed = false;
+
+        const applyEvent = (event: ReturnType<typeof readSseEvent>) => {
+          if (!event) return;
+          if ((event.type === "delta" || event.type === "reasoning") && typeof event.text === "string") {
+            if (event.type === "reasoning") reply.reasoning = (reply.reasoning || "") + event.text;
+            else {
+              reply.content += event.text;
+              setReplyStages((current) => ({ ...current, [conversationId]: { messageId: assistantId, phase: "revealing" } }));
+            }
+            setConversations((current) => current.map((chat) => chat.id === conversationId ? {
+              ...chat,
+              updatedAt: Date.now(),
+              messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
+            } : chat));
+            runningReplies.current.set(conversationId, { reply, startedAt: reply.startedAt });
+          } else if (event.type === "error") {
+            const errorContent = typeof event.message === "string" ? event.message : "The AI provider request failed. Retry this response.";
+            reply.content = reply.content ? `${reply.content}\n\n${errorContent}` : errorContent;
+            reply.error = true;
+            failed = true;
+            setConversations((current) => current.map((chat) => chat.id === conversationId ? {
+              ...chat,
+              messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
+            } : chat));
+          } else if (event.type === "done") {
+            if (event.stopped === true) reply.stopped = true;
+          }
+          if (typeof event.elapsedMs === "number" && Number.isFinite(event.elapsedMs) && event.elapsedMs >= 0) reply.elapsedMs = event.elapsedMs;
+        };
+
+        while (true) {
+          const { value, done } = await reader.read();
+          buffer += decoder.decode(value, { stream: !done });
+          const blocks = buffer.split(/\r?\n\r?\n/);
+          buffer = blocks.pop() || "";
+          blocks.forEach((block) => applyEvent(readSseEvent(block)));
+          if (done) break;
+        }
+        if (buffer.trim()) applyEvent(readSseEvent(buffer));
+        if (!failed) setConversations((current) => current.map((chat) => chat.id === conversationId ? {
+          ...chat,
+          updatedAt: Date.now(),
+          messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
+        } : chat));
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        reply.content = cause instanceof Error ? cause.message : "The AI provider request failed. Retry this response.";
+        reply.error = true;
+        setConversations((current) => current.map((chat) => chat.id === conversationId ? {
+          ...chat,
+          messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
+        } : chat));
+      } finally {
+        if (remoteControllers.current.get(conversationId) === controller) finishReply(conversationId);
+      }
+    })();
+  }
+
+  function showAIError(content: string) {
+    const id = activeId || crypto.randomUUID();
+    const message: ChatMessage = { id: crypto.randomUUID(), role: "assistant", content, attachments: [], error: true };
+    setConversations((current) => {
+      const existing = current.find((chat) => chat.id === id);
+      return [{ id, title: existing?.title || "Provider connection", updatedAt: Date.now(), pinned: existing?.pinned, messages: [...(existing?.messages || []), message] }, ...current.filter((chat) => chat.id !== id)];
+    });
+    setActiveId(id);
+  }
+
+  const sortedConversations = hydrated && !historyLoading ? [...conversations].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt) : [];
+
+  return { conversations: sortedConversations, activeId, setActiveId, addMessage, stopResponse, retryResponse, deleteConversation, deleteAllConversations, renameConversation, togglePinConversation, editMessage, replyStage: activeId ? replyStages[activeId] : undefined, isReplying: activeId !== null && pendingIds.includes(activeId), activeChat: conversations.find((chat) => chat.id === activeId), historyLoading, showAIError };
 }
