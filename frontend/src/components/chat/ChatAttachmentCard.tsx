@@ -20,21 +20,22 @@ interface ChatAttachmentCardProps {
   file: ChatAttachment;
   preparing?: boolean;
   sent?: boolean;
+  compact?: boolean;
   onRemove?: () => void;
 }
 
-export default function ChatAttachmentCard({ file, preparing = false, sent = false, onRemove }: ChatAttachmentCardProps) {
+export default function ChatAttachmentCard({ file, preparing = false, sent = false, compact = false, onRemove }: ChatAttachmentCardProps) {
   const openPreview = useAttachmentPreview();
   const [failedPreview, setFailedPreview] = useState<string | null>(null);
   const [decodedPreview, setDecodedPreview] = useState<{ url: string; width: number; height: number } | null>(null);
   useLayoutEffect(() => {
-    if (!file.previewUrl || (file.previewWidth && file.previewHeight)) return;
+    if (compact || !file.previewUrl || (file.previewWidth && file.previewHeight)) return;
     const image = new Image();
     const url = file.previewUrl;
     image.onload = () => setDecodedPreview({ url, width: image.naturalWidth, height: image.naturalHeight });
     image.src = url;
     return () => { image.onload = null; };
-  }, [file.previewUrl, file.previewWidth, file.previewHeight]);
+  }, [compact, file.previewUrl, file.previewWidth, file.previewHeight]);
   const width = file.previewWidth ?? (decodedPreview && decodedPreview.url === file.previewUrl ? decodedPreview.width : undefined);
   const height = file.previewHeight ?? (decodedPreview && decodedPreview.url === file.previewUrl ? decodedPreview.height : undefined);
   const square = !width || !height || Math.min(width, height) / Math.max(width, height) >= 0.9;
@@ -46,11 +47,11 @@ export default function ChatAttachmentCard({ file, preparing = false, sent = fal
   const details = `${getFileExtension(file.name).toUpperCase() || "FILE"} · ${formatFileSize(file.size)}`;
 
   return (
-    <div className={`group/attachment relative text-primary ${isImage ? sent ? `flex w-fit max-w-[180px] ${square ? "[--sent-image-limit:128px] mobile:[--sent-image-limit:96px]" : "[--sent-image-limit:180px]"}` : "size-16 overflow-hidden rounded-xl" : "flex min-h-14 w-52 max-w-full items-center gap-2.5 rounded-[14px] border border-solid border-divider bg-card-muted px-3 py-2"}`} aria-busy={preparing} title={`${file.name}\n${details}`}>
+    <div className={`group/attachment relative text-primary ${isImage ? compact ? "size-14 shrink-0 overflow-hidden rounded-[14px]" : sent ? `flex w-fit max-w-[180px] ${square ? "[--sent-image-limit:128px] mobile:[--sent-image-limit:96px]" : "[--sent-image-limit:180px]"}` : "size-16 overflow-hidden rounded-xl" : "flex min-h-14 w-52 max-w-full items-center gap-2.5 rounded-[14px] border border-solid border-divider bg-card-muted px-3 py-2"}`} aria-busy={preparing} title={`${file.name}\n${details}`}>
       {isImage ? (
         // Local blob/data previews do not need Next's remote image optimizer.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={file.previewUrl} alt={file.name} width={sent && width && scale ? width * scale : undefined} height={sent && height && scale ? height * scale : undefined} style={sent && width && height ? { width: `min(${width}px, calc(var(--sent-image-limit) * ${width / Math.max(width, height)}))`, height: "auto", aspectRatio: `${width} / ${height}` } : undefined} className={sent ? "block min-w-0 max-h-[var(--sent-image-limit)] max-w-[min(var(--sent-image-limit),100%)] rounded-[14px] object-contain" : "block size-full object-cover"} onError={() => setFailedPreview(file.previewUrl ?? null)} />
+        <img src={file.previewUrl} alt={file.name} width={compact ? 56 : sent && width && scale ? width * scale : undefined} height={compact ? 56 : sent && height && scale ? height * scale : undefined} style={sent && !compact && width && height ? { width: `min(${width}px, calc(var(--sent-image-limit) * ${width / Math.max(width, height)}))`, height: "auto", aspectRatio: `${width} / ${height}` } : undefined} className={sent && !compact ? "block min-w-0 max-h-[var(--sent-image-limit)] max-w-[min(var(--sent-image-limit),100%)] rounded-[14px] object-contain" : "block size-full object-cover"} onError={() => setFailedPreview(file.previewUrl ?? null)} />
       ) : (
         <>
           <span className="inline-flex shrink-0 basis-6 items-center justify-center text-2xl">

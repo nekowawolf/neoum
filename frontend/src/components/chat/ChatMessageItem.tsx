@@ -13,6 +13,7 @@ import type { ChatAttachment, ChatMessage } from "@/types/chat";
 import ChatReplyText from "@/components/chat/ChatReplyText";
 import ChatReasoning from "@/components/chat/ChatReasoning";
 import { isRealAIEnabled } from "@/lib/ai-api";
+import { isImageAttachment } from "@/utils/attachments";
 
 interface ChatMessageItemProps {
   message: ChatMessage;
@@ -30,6 +31,7 @@ export default function ChatMessageItem({ message, animateEntrance = true, reply
   const reduceMotion = useReducedMotion();
   const isAssistant = message.role === "assistant";
   const isDemo = !isRealAIEnabled();
+  const hasFileAttachments = message.attachments.some((file) => !isImageAttachment(file));
 
   function closeEditor() {
     setEditing(false);
@@ -56,7 +58,7 @@ export default function ChatMessageItem({ message, animateEntrance = true, reply
         {isAssistant && message.stopped && <p className="mt-3 text-sm text-secondary" role="status">You stopped this response.</p>}
         {isAssistant && message.model && !replyPhase && <p className="text-muted mt-3 text-xs">{CHAT_MODELS.find((model) => model.id === message.model)?.name || message.model.split(":").slice(1).join(":") || message.model}{message.thinking ? ` · ${THINKING_OPTIONS.find((option) => option.value === message.thinking)?.label || message.thinking} effort` : ""}</p>}
       </div>}
-      {!editing && message.attachments.length > 0 && <ul aria-label="Message attachments" className={`mt-2 flex min-w-0 flex-wrap items-start gap-2.5 ${isAssistant ? "" : "justify-end"}`}>{message.attachments.map((file) => <li key={file.id} className="flex min-w-0 max-w-full"><ChatAttachmentCard file={file} sent /></li>)}</ul>}
+      {!editing && message.attachments.length > 0 && <ul aria-label="Message attachments" className={`mt-2 flex min-w-0 flex-wrap items-start gap-2.5 ${isAssistant ? "" : "justify-end"}`}>{message.attachments.map((file) => <li key={file.id} className="flex min-w-0 max-w-full"><ChatAttachmentCard file={file} sent compact={hasFileAttachments} /></li>)}</ul>}
       {!editing && !replyPhase && <div className={`message-actions flex gap-1 ${isAssistant ? "mt-1 justify-start" : "justify-end"}`}>
         <button type="button" className="icon-button inline-flex size-10 shrink-0 items-center justify-center rounded-full text-icon text-[20px] hover:bg-hover !size-9 !text-base" aria-label={isAssistant ? "Copy AI message" : "Copy your message"} title="Copy" disabled={!message.content} onClick={copyMessage}><FiCopy /></button>
         {isAssistant && <button type="button" disabled={isReplying} className="icon-button inline-flex size-10 shrink-0 items-center justify-center rounded-full text-icon text-[20px] hover:bg-hover !size-9 !text-xl disabled:opacity-40" aria-label="Retry AI response" title="Retry" onClick={onRetry}><MdOutlineRefresh /></button>}

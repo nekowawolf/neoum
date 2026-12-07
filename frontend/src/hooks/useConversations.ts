@@ -195,11 +195,12 @@ export function useConversations() {
 
   function deleteConversation(id: string) {
     if (realAI) {
+      remoteControllers.current.get(id)?.abort();
+      finishReply(id);
       void aiApi.deleteConversation(id).then(() => {
         conversations.find((chat) => chat.id === id)?.messages.forEach((message) => message.attachments.forEach((file) => releaseAttachmentFile(file.id)));
-        finishReply(id);
         setConversations((current) => current.filter((chat) => chat.id !== id));
-        if (activeId === id) setActiveId(null);
+        setActiveId((current) => current === id ? null : current);
         toast.success("Conversation deleted.");
       }).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Conversation could not be deleted."));
       return;
@@ -318,6 +319,7 @@ export function useConversations() {
           throw new Error("File attachments are not supported by the connected AI yet. Remove the attachments and send your message again.");
         }
         const response = await aiApi.sendMessage(request, controller.signal);
+        controller.signal.throwIfAborted();
         if (!response.ok) {
           const body = await response.json().catch(() => null) as { detail?: unknown } | null;
           throw new Error(typeof body?.detail === "string" ? body.detail : `The Neoum backend returned HTTP ${response.status}.`);
@@ -359,6 +361,7 @@ export function useConversations() {
 
         while (true) {
           const { value, done } = await reader.read();
+          controller.signal.throwIfAborted();
           buffer += decoder.decode(value, { stream: !done });
           const blocks = buffer.split(/\r?\n\r?\n/);
           buffer = blocks.pop() || "";

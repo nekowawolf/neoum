@@ -7,6 +7,7 @@ import Dialog from "@/components/ui/dialog";
 import { aiApi, type AIProvider } from "@/lib/ai-api";
 
 interface Props {
+  demo?: boolean;
   providers: AIProvider[];
   loading: boolean;
   error: string;
@@ -19,7 +20,7 @@ interface Props {
 const inputClass = "block mt-2 min-h-11 w-full min-w-0 rounded-xl border border-solid border-divider bg-background px-3 text-sm text-primary placeholder:text-muted";
 const actionClass = "chat-action-button min-h-10 rounded-full border border-solid border-divider px-4 py-2 text-sm enabled:hover:bg-hover disabled:opacity-40";
 
-export default function AIProvidersSettings({ providers, loading, error, onAdd, onDelete, onToggle, onDefault }: Props) {
+export default function AIProvidersSettings({ demo = false, providers, loading, error, onAdd, onDelete, onToggle, onDefault }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
@@ -47,6 +48,7 @@ export default function AIProvidersSettings({ providers, loading, error, onAdd, 
   }
 
   async function validateKey() {
+    if (demo) { toast.info("Not available in the demo. Run Neoum locally to validate an API key."); return; }
     if (!baseUrl.trim() || !apiKey.trim()) return;
     const version = validationVersion.current;
     setTesting(true); setValidation(null);
@@ -60,6 +62,7 @@ export default function AIProvidersSettings({ providers, loading, error, onAdd, 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (demo) { toast.info("Not available in the demo. Run Neoum locally to connect an AI provider."); return; }
     if (saving || testing || atLimit) return;
     setSaving(true); setFormError("");
     try {
@@ -98,11 +101,11 @@ export default function AIProvidersSettings({ providers, loading, error, onAdd, 
       <button type="button" disabled className="flex min-h-20 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-solid border-divider px-2 py-3 text-muted"><span className="text-center text-[13px] mobile:text-xs">Anthropic-compatible</span><span className="text-[10px]">Coming soon</span></button>
     </div>
     {atLimit && <p role="status" className="text-xs text-secondary">Provider limit reached. Remove one to add another.</p>}
-    {showForm && !atLimit && <form id="provider-form" onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border border-solid border-divider p-4 mobile:p-3">
+    {showForm && !atLimit && <form id="provider-form" noValidate={demo} onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border border-solid border-divider p-4 mobile:p-3">
       <div className="flex items-center justify-between"><h4 className="text-sm text-secondary">New provider</h4><button type="button" disabled={saving} onClick={() => { setShowForm(false); setApiKey(""); invalidate(); }} aria-label="Close provider form" className="inline-flex size-8 items-center justify-center rounded-full hover:bg-hover"><FiX aria-hidden="true" /></button></div>
       <label className="block text-xs text-secondary">Name<input autoFocus required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="My provider" className={inputClass} /></label>
       <label className="block text-xs text-secondary">Base URL<input required type="url" maxLength={2048} value={baseUrl} onChange={(event) => { setBaseUrl(event.target.value); invalidate(); }} placeholder="https://api.example.com/v1" className={inputClass} /></label>
-      <div><label htmlFor="provider-api-key" className="block text-xs text-secondary">API Key</label><div className="mt-2 flex min-w-0 items-center gap-2"><input id="provider-api-key" required type="password" maxLength={4096} autoComplete="new-password" value={apiKey} onChange={(event) => { setApiKey(event.target.value); invalidate(); }} placeholder="Enter API key" aria-describedby={validation ? "provider-key-result" : undefined} className={`${inputClass} !mt-0 flex-1`} /><button type="button" disabled={testing || saving || !baseUrl.trim() || !apiKey.trim()} aria-label="Validate API key" onClick={() => void validateKey()} className={`${actionClass} inline-flex shrink-0 items-center gap-1.5 !px-3 text-xs`}>{testing ? <FiLoader className="animate-spin" aria-hidden="true" /> : <FiCheck aria-hidden="true" />}{testing ? "Checking…" : "Validate"}</button></div>
+      <div><label htmlFor="provider-api-key" className="block text-xs text-secondary">API Key</label><div className="mt-2 flex min-w-0 items-center gap-2"><input id="provider-api-key" required type="password" maxLength={4096} autoComplete="new-password" value={apiKey} onChange={(event) => { setApiKey(event.target.value); invalidate(); }} placeholder="Enter API key" aria-describedby={validation ? "provider-key-result" : undefined} className={`${inputClass} !mt-0 flex-1`} /><button type="button" disabled={testing || saving || (!demo && (!baseUrl.trim() || !apiKey.trim()))} aria-label="Validate API key" onClick={() => void validateKey()} className={`${actionClass} inline-flex shrink-0 items-center gap-1.5 !px-3 text-xs`}>{testing ? <FiLoader className="animate-spin" aria-hidden="true" /> : <FiCheck aria-hidden="true" />}{testing ? "Checking…" : "Validate"}</button></div>
         {validation && <p id="provider-key-result" role={validation.ok ? "status" : "alert"} className={`mt-2 text-xs leading-5 ${validation.ok ? "text-green-600 dark:text-green-400" : "danger-text"}`}>{validation.message}</p>}
       </div>
       <p className="text-xs leading-5 text-muted">Connect any OpenAI-compatible API using its base URL and API key.</p>

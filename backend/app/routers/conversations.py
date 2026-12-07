@@ -63,9 +63,8 @@ def update_conversation(conversation_id: str, update: ConversationUpdate) -> dic
 
 @router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_conversation(conversation_id: str) -> None:
-    """Delete a conversation and its messages using SQLite cascading deletes."""
+    """Ensure a conversation is absent, including drafts never persisted by chat."""
     with database() as connection:
-        _require_conversation(connection, conversation_id)
         connection.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
 
 
