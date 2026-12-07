@@ -6,6 +6,7 @@ import { FiX } from "react-icons/fi";
 import { GoFileCode, GoFileZip } from "react-icons/go";
 import { LuFileQuestion } from "react-icons/lu";
 import NeoumLoading from "@/components/ui/neoumloading";
+import { useAttachmentPreview } from "@/components/chat/AttachmentPreviewProvider";
 import type { ChatAttachment } from "@/types/chat";
 import { formatFileSize, getAttachmentKind, getFileExtension, isImageAttachment } from "@/utils/attachments";
 
@@ -23,6 +24,7 @@ interface ChatAttachmentCardProps {
 }
 
 export default function ChatAttachmentCard({ file, preparing = false, sent = false, onRemove }: ChatAttachmentCardProps) {
+  const openPreview = useAttachmentPreview();
   const [failedPreview, setFailedPreview] = useState<string | null>(null);
   const [decodedPreview, setDecodedPreview] = useState<{ url: string; width: number; height: number } | null>(null);
   useLayoutEffect(() => {
@@ -61,6 +63,7 @@ export default function ChatAttachmentCard({ file, preparing = false, sent = fal
         </>
       )}
       {isImage && preparing && <span className="absolute inset-0 grid place-items-center bg-[var(--overlay-bg)]"><NeoumLoading size={24} label={`Preparing ${file.name}`} /></span>}
+      <button type="button" disabled={preparing} aria-label={`Preview ${file.name}`} className="attachment-preview-trigger absolute inset-0 rounded-[inherit] focus-visible:outline-2 focus-visible:outline-send" onClick={() => openPreview(file)} />
       {onRemove && <button type="button" className="pointer-events-none absolute top-1 right-1 z-1 inline-flex size-5 items-center justify-center rounded-full border border-solid border-divider bg-primary text-xs text-background opacity-0 transition-opacity group-hover/attachment:pointer-events-auto group-hover/attachment:opacity-100 group-focus-within/attachment:pointer-events-auto group-focus-within/attachment:opacity-100 hover:bg-primary/85 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100" aria-label={`Remove ${file.name}`} onClick={onRemove}><FiX aria-hidden="true" /></button>}
     </div>
   );

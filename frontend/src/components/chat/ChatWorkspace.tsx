@@ -9,13 +9,14 @@ import ChatSidebar from "@/components/chat/ChatSidebar";
 import ChatSearch from "@/components/chat/ChatSearch";
 import ChatMessageItem from "@/components/chat/ChatMessageItem";
 import ChatSettings from "@/components/chat/ChatSettings";
+import AttachmentPreviewProvider from "@/components/chat/AttachmentPreviewProvider";
 import { useConversations } from "@/hooks/useConversations";
 import { useTheme } from "@/hooks/useTheme";
 import { CHAT_MODELS, getThinkingOptions } from "@/constants/models";
 import type { ChatMessage, ThinkingLevel } from "@/types/chat";
 
 export default function ChatWorkspace() {
-  const { conversations, activeId, setActiveId, addMessage, deleteConversation, deleteAllConversations, renameConversation, togglePinConversation, editMessage, activeChat, isReplying, replyStage } = useConversations();
+  const { conversations, activeId, setActiveId, addMessage, stopResponse, retryResponse, deleteConversation, deleteAllConversations, renameConversation, togglePinConversation, editMessage, activeChat, isReplying, replyStage } = useConversations();
   useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -72,6 +73,7 @@ export default function ChatWorkspace() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <AttachmentPreviewProvider>
       <div className={`min-h-dvh overflow-x-clip [--sidebar-width:290px] [--sidebar-offset:314px] mobile:[--sidebar-width:min(278px,calc(100vw-56px))] mobile:[--sidebar-offset:calc(var(--sidebar-width)+24px)] ${sidebarOpen ? "sidebar-open" : ""}`}>
         {/* Desktop Push Layout & Stationary Mobile Workspace */}
         <ChatSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} conversations={conversations} activeId={activeId} onSelect={selectChat} onDelete={deleteConversation} onRename={renameConversation} onTogglePin={togglePinConversation} onNewChat={newChat} onSearch={() => setSearchOpen(true)} onSettings={() => setSettingsOpen(true)} />
@@ -85,8 +87,8 @@ export default function ChatWorkspace() {
             <div key={activeId} className="conversation-content flex min-h-0 flex-1 flex-col">
               <h1 className="sr-only">{activeChat?.title}</h1>
               <div className="flex-1 space-y-7 pb-10" role="log" aria-label="Conversation messages" aria-busy={isReplying}>
-                {[...(activeChat?.messages ?? []), ...(replyStage?.phase === "thinking" ? [{ id: replyStage.messageId, role: "assistant" as const, content: "", attachments: [] }] : [])].map((message) => (
-                  <ChatMessageItem key={message.id} message={message} replyPhase={replyStage?.messageId === message.id ? replyStage.phase : undefined} animateEntrance={!historyMessageIds.has(message.id)} onEdit={(content, attachments) => { if (activeId) editMessage(activeId, message.id, content, attachments); }} />
+                {[...(activeChat?.messages ?? []), ...(replyStage?.phase === "thinking" && !activeChat?.messages.some((message) => message.id === replyStage.messageId) ? [{ id: replyStage.messageId, role: "assistant" as const, content: "", attachments: [] }] : [])].map((message) => (
+                  <ChatMessageItem key={message.id} message={message} replyPhase={replyStage?.messageId === message.id ? replyStage.phase : undefined} animateEntrance={!historyMessageIds.has(message.id)} isReplying={isReplying} onRetry={() => retryResponse(message.id)} otherAttachmentCount={(activeChat?.messages.reduce((total, item) => total + item.attachments.length, 0) ?? 0) - message.attachments.length} onEdit={(content, attachments) => { if (activeId) editMessage(activeId, message.id, content, attachments); }} />
                 ))}
               </div>
 
@@ -95,7 +97,7 @@ export default function ChatWorkspace() {
 
           {/* Animate Home/Docking Only, Never Navigation Between Saved Chats. */}
           <motion.div layout="position" layoutDependency={hasMessages} transformTemplate={reduceMotion || !animateComposer ? () => "none" : undefined} transition={{ layout: { duration: reduceMotion || !animateComposer ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] } }} className={`z-20 w-full ${hasMessages ? "sticky bottom-0 bg-background pt-3 pb-[max(12px,env(safe-area-inset-bottom))]" : "relative"}`}>
-            <ChatComposer key={draftVersion} isDocked={hasMessages} onSend={sendMessage} model={model} thinking={thinking} onModelChange={selectModel} onThinkingChange={setThinking} isReplying={isReplying} existingAttachmentCount={activeChat?.messages.reduce((total, message) => total + message.attachments.length, 0) ?? 0} />
+            <ChatComposer key={draftVersion} isDocked={hasMessages} onSend={sendMessage} model={model} thinking={thinking} onModelChange={selectModel} onThinkingChange={setThinking} isReplying={isReplying} onStop={stopResponse} existingAttachmentCount={activeChat?.messages.reduce((total, message) => total + message.attachments.length, 0) ?? 0} />
           </motion.div>
         </main>
         </div>
@@ -104,6 +106,7 @@ export default function ChatWorkspace() {
         {searchOpen && <ChatSearch open onClose={() => setSearchOpen(false)} conversations={conversations} onSelect={selectChat} />}
         {settingsOpen && <ChatSettings onClose={() => setSettingsOpen(false)} hasChats={conversations.length > 0} onDeleteAll={() => { deleteAllConversations(); setDraftVersion((current) => current + 1); }} />}
       </div>
+      </AttachmentPreviewProvider>
     </MotionConfig>
   );
 }

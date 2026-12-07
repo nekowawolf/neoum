@@ -620,7 +620,22 @@ button:disabled {
 /* ===========================
    RESPONSIVE & REDUCED MOTION
    =========================== */
+.message-editor { position: relative; isolation: isolate; width: 100%; overflow: hidden; border: 1px solid var(--border-divider); border-radius: 24px; padding: 12px; background: color-mix(in srgb, var(--card-color) 88%, transparent); backdrop-filter: blur(16px); }
+.message-editor:focus-within, .message-editor.is-dragging { border-color: var(--send-bg); }
+.user-message.is-editing { width: 100%; min-width: 0; }
+.message-editor-scroll { position: relative; max-height: 340px; overflow: auto; overscroll-behavior: contain; padding: 4px 2px 10px; mask-image: linear-gradient(to bottom, transparent, black 6px, black calc(100% - 10px), transparent); }
+.message-editor-input { display: block; width: 100%; min-height: 72px; max-height: 240px; resize: none; border: 0; outline: none!important; background: transparent; color: var(--text-primary); padding: 8px; font-size: 15px; line-height: 26px; }
+.message-editor-footer { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 8px; background: color-mix(in srgb, var(--card-color) 78%, transparent); backdrop-filter: blur(12px); }
+.message-editor-footer::before { content: ""; pointer-events: none; position: absolute; inset: -14px 0 auto; height: 14px; background: linear-gradient(transparent, var(--card-color)); }
+.message-editor-attach { position: relative; border-radius: 6px; padding: 6px; font-size: 12px; color: var(--text-secondary); }
+.message-editor-attach:hover { background: var(--hover-bg); }
+.message-editor-hint { font-size: 11px; color: var(--text-muted); }
+.message-editor-drop { pointer-events: none; position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 1px dashed var(--send-bg); border-radius: inherit; background: color-mix(in srgb, var(--card-color) 65%, transparent); backdrop-filter: blur(8px); padding: 20px; text-align: center; font-size: 14px; }
+.message-editor-drop span { color: var(--text-secondary); font-size: 12px; }
+
 @media (max-width: 600px) {
+  .message-editor-input { font-size: 16px; }
+  .message-editor-hint { display: none; }
   .settings-theme-label svg {
     font-size: 13px;
   }

@@ -17,6 +17,7 @@ export interface ChatMessage {
   thinking?: ThinkingLevel;
   deepThink?: boolean;
   search?: boolean;
+  stopped?: boolean;
 }
 
 export type ThinkingLevel = "light" | "medium" | "high" | "max";

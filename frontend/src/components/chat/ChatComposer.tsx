@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { AiOutlineFileAdd } from "react-icons/ai";
-import { FiArrowUp } from "react-icons/fi";
+import { FiArrowUp, FiSquare } from "react-icons/fi";
 import { toast } from "sonner";
 import ChatAttachmentCard from "@/components/chat/ChatAttachmentCard";
 import ChatAttachmentRail from "@/components/chat/ChatAttachmentRail";
@@ -12,6 +12,7 @@ import ChatModelPicker from "@/components/chat/ChatModelPicker";
 import ChatToolsMenu from "@/components/chat/ChatToolsMenu";
 import type { ChatAttachment, ChatMessage, ThinkingLevel } from "@/types/chat";
 import { isImageAttachment, MAX_ATTACHMENT_SIZE, MAX_CHAT_ATTACHMENTS, prepareAttachment } from "@/utils/attachments";
+import { releaseAttachmentFile, retainAttachmentFile } from "@/utils/attachmentFiles";
 
 interface DraftAttachment extends ChatAttachment {
   preparing: boolean;
@@ -25,10 +26,11 @@ interface ChatComposerProps {
   onModelChange: (id: string) => void;
   onThinkingChange: (value: ThinkingLevel) => void;
   isReplying: boolean;
+  onStop: () => void;
   existingAttachmentCount: number;
 }
 
-export default function ChatComposer({ onSend, isDocked, model, thinking, onModelChange, onThinkingChange, isReplying, existingAttachmentCount }: ChatComposerProps) {
+export default function ChatComposer({ onSend, isDocked, model, thinking, onModelChange, onThinkingChange, isReplying, onStop, existingAttachmentCount }: ChatComposerProps) {
   const [message, setMessage] = useState("");
   const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -42,6 +44,7 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
     job?.controller.abort();
     if (job?.url) URL.revokeObjectURL(job.url);
     jobs.current.delete(id);
+    releaseAttachmentFile(id);
     setAttachments((current) => current.filter((file) => file.id !== id));
   }
 
@@ -61,6 +64,7 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
       const id = crypto.randomUUID();
       const url = isImageAttachment({ name: file.name, mimeType: file.type }) ? URL.createObjectURL(file) : undefined;
       jobs.current.set(id, { controller: new AbortController(), url });
+      retainAttachmentFile(id, file);
       return { id, name: file.name, size: file.size, mimeType: file.type, previewUrl: url, preparing: true };
     });
     setAttachments((current) => [...current, ...pending]);
@@ -73,6 +77,7 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
       }).catch(() => {
         if (job.controller.signal.aborted) return;
         jobs.current.delete(attachment.id);
+        releaseAttachmentFile(attachment.id);
         setAttachments((current) => current.filter((file) => file.id !== attachment.id));
         toast.error(`Could not prepare "${attachment.name}". Try another file or image format.`);
       }).finally(() => {
@@ -86,8 +91,9 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
   useEffect(() => {
     const pendingJobs = jobs.current;
     return () => {
-      pendingJobs.forEach((job) => {
+      pendingJobs.forEach((job, id) => {
         job.controller.abort();
+        releaseAttachmentFile(id);
         if (job.url) URL.revokeObjectURL(job.url);
       });
       pendingJobs.clear();
@@ -100,7 +106,7 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
     const isFileDrag = (event: DragEvent) => event.dataTransfer?.types.includes("Files");
     const reset = () => { depth = 0; setDragging(false); };
     function enter(event: DragEvent) {
-      if (!isFileDrag(event) || document.querySelector("dialog[open]")) return;
+      if (!isFileDrag(event) || document.querySelector('dialog[open], [data-message-editor], .attachment-preview')) return;
       event.preventDefault();
       depth += 1;
       setDragging(true);
@@ -108,7 +114,7 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
     function over(event: DragEvent) {
       if (!isFileDrag(event)) return;
       event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = document.querySelector("dialog[open]") ? "none" : "copy";
+      if (event.dataTransfer && !event.defaultPrevented) event.dataTransfer.dropEffect = document.querySelector('dialog[open], .attachment-preview') ? "none" : "copy";
     }
     function leave(event: DragEvent) {
       if (!isFileDrag(event)) return;
@@ -119,7 +125,7 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
       if (!isFileDrag(event)) return;
       event.preventDefault();
       reset();
-      if (!document.querySelector("dialog[open]")) selectFiles(event.dataTransfer?.files ?? null);
+      if (!document.querySelector('dialog[open], [data-message-editor], .attachment-preview')) selectFiles(event.dataTransfer?.files ?? null);
     }
     function escape(event: KeyboardEvent) { if (event.key === "Escape") reset(); }
     window.addEventListener("dragenter", enter);
@@ -211,7 +217,7 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
       {/* Demo Model Picker & Send Action */}
       <div className="flex min-w-0 items-center gap-1.5 mobile:col-start-3 mobile:justify-end mobile:gap-1">
         <div className="composer-model-picker"><ChatModelPicker model={model} thinking={thinking} onModelChange={onModelChange} onThinkingChange={onThinkingChange} placement={isDocked ? "top" : "bottom"} /></div>
-        <button type="submit" disabled={!canSend} className="inline-flex size-9 items-center justify-center rounded-full bg-send text-white text-[21px] enabled:hover:bg-send-hover disabled:opacity-40" aria-label="Send message" title="Send message"><FiArrowUp aria-hidden="true" /></button>
+        {isReplying ? <button type="button" className="inline-flex size-9 items-center justify-center rounded-full bg-send text-white enabled:hover:bg-send-hover" aria-label="Stop response" title="Stop response" onClick={onStop}><FiSquare className="size-3.5 fill-current" aria-hidden="true" /></button> : <button type="submit" disabled={!canSend} className="inline-flex size-9 items-center justify-center rounded-full bg-send text-white text-[21px] enabled:hover:bg-send-hover disabled:opacity-40" aria-label="Send message" title="Send message"><FiArrowUp aria-hidden="true" /></button>}
       </div>
       </div>
       <input ref={fileRef} type="file" multiple className="sr-only" tabIndex={-1} aria-label="Choose attachments" onChange={(event) => { selectFiles(event.target.files); event.target.value = ""; }} />
