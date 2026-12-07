@@ -3,6 +3,8 @@
   "private": true,
   "scripts": {
     "setup": "npm --prefix frontend ci",
+    "backend-setup": "cd backend && uv sync",
+    "backend-dev": "cd backend && uv run python run.py",
     "dev": "npm --prefix frontend run dev --",
     "build": "npm --prefix frontend run build --",
     "start": "npm --prefix frontend run start --",
