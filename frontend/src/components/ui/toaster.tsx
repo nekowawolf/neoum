@@ -1,16 +1,25 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Toaster as Sonner } from "sonner";
 import { FiAlertCircle, FiAlertTriangle, FiCheckCircle, FiInfo } from "react-icons/fi";
 import NeoumLoading from "@/components/ui/neoumloading";
 
 export default function Toaster() {
-  const layerRef = useRef<HTMLDivElement>(null);
+  const [layer, setLayer] = useState<HTMLDivElement | null>(null);
+  const mountLayer = useCallback((host: HTMLDivElement | null) => {
+    if (!host) return;
+    const container = document.createElement("div");
+    container.setAttribute("popover", "manual");
+    container.className = "pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 text-primary backdrop:bg-transparent [&_[data-sonner-toast]]:pointer-events-auto";
+    host.appendChild(container);
+    setLayer(container);
+    return () => container.remove();
+  }, []);
 
   /* Native Dialogs Ignore z-index: Keep Notifications in the Browser's Top Layer. */
   useLayoutEffect(() => {
-    const layer = layerRef.current;
     if (!layer || !layer.showPopover) return;
     let activeDialog = document.querySelector("dialog[open]");
     // A popover outside a modal is still inert. Keep the same DOM/state inside it.
@@ -31,11 +40,11 @@ export default function Toaster() {
       layer.hidePopover();
       document.body.appendChild(layer);
     };
-  }, []);
+  }, [layer]);
 
   return (
-    <div ref={layerRef} popover="manual" className="pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 text-primary backdrop:bg-transparent [&_[data-sonner-toast]]:pointer-events-auto">
-    <Sonner
+    <div ref={mountLayer} className="contents">
+    {layer && createPortal(<Sonner
       position="top-center"
       mobileOffset={{ top: "84px", left: "16px", right: "16px" }}
       closeButton={false}
@@ -52,7 +61,7 @@ export default function Toaster() {
           borderRadius: "16px",
         },
       }}
-    />
+    />, layer)}
     </div>
   );
 }

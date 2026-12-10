@@ -17,6 +17,7 @@ class Settings:
     cors_origins: tuple[str, ...]
     host: str
     port: int
+    auth_enabled: bool
 
 
 @lru_cache(maxsize=1)
@@ -37,10 +38,19 @@ def get_settings() -> Settings:
         if origin.strip()
     )
 
+    host = environ.get("NEOUM_HOST", "127.0.0.1")
+    explicit_auth = environ.get("NEOUM_AUTH_ENABLED")
+    auth_enabled = (
+        explicit_auth.strip().lower() in {"1", "true", "yes", "on"}
+        if explicit_auth is not None
+        else host.strip().lower() not in {"127.0.0.1", "localhost", "::1"}
+    )
+
     return Settings(
         database_path=database_path,
         master_key=environ.get("NEOUM_MASTER_KEY", ""),
         cors_origins=origins,
-        host=environ.get("NEOUM_HOST", "127.0.0.1"),
+        host=host,
         port=int(environ.get("NEOUM_PORT", "8000")),
+        auth_enabled=auth_enabled,
     )

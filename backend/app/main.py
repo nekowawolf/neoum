@@ -9,10 +9,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
+from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
 from app.database import initialize_database
-from app.routers import chat, conversations, providers, remotes
+from app.auth import SESSION_COOKIE, is_authenticated, session_max_age, set_session_cookie
+from app.routers import auth, chat, conversations, providers, remotes
 
 
 @asynccontextmanager
@@ -32,17 +34,43 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 settings = get_settings()
 app = FastAPI(title="Neoum API", version="0.1.0", lifespan=lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=list(settings.cors_origins),
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Accept"],
-)
+app.include_router(auth.router)
 app.include_router(chat.router)
 app.include_router(conversations.router)
 app.include_router(providers.router)
 app.include_router(remotes.router)
+
+
+@app.middleware("http")
+async def require_workspace_auth(request: Request, call_next):
+    """Protect the self-hosted API while leaving liveness and login publicly reachable."""
+    public_paths = {"/api/health", "/api/auth/status", "/api/auth/login"}
+    if request.method == "OPTIONS" or not settings.auth_enabled:
+        return await call_next(request)
+    origin = request.headers.get("origin")
+    if request.method not in {"GET", "HEAD"} and origin:
+        allowed_origins = {*settings.cors_origins, str(request.base_url).rstrip("/")}
+        if origin.rstrip("/") not in allowed_origins:
+            return JSONResponse(status_code=403, content={"detail": "This origin cannot access the workspace."})
+    if request.url.path in public_paths:
+        return await call_next(request)
+    if not await run_in_threadpool(is_authenticated, request):
+        return JSONResponse(status_code=401, content={"detail": "Sign in to access this workspace."})
+    response = await call_next(request)
+    token = request.cookies.get(SESSION_COOKIE)
+    if token and request.url.path != "/api/auth/logout":
+        max_age = await run_in_threadpool(session_max_age)
+        set_session_cookie(response, request, token, max_age)
+    return response
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=list(settings.cors_origins),
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Accept"],
+)
 
 
 @app.exception_handler(RequestValidationError)

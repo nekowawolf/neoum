@@ -18,7 +18,16 @@ import { selectedEffort } from "@/lib/ai-options";
 import { CHAT_MODELS, getThinkingOptions } from "@/constants/models";
 import type { ChatMessage, ThinkingLevel } from "@/types/chat";
 
-export default function ChatWorkspace() {
+interface ChatWorkspaceProps {
+  authEnabled?: boolean;
+  defaultPassword?: boolean;
+  onAutoLockDaysChange?: (days: 3 | 6 | 12) => void;
+  onPasswordChanged?: () => void;
+  onLogout?: () => void;
+  loggingOut?: boolean;
+}
+
+export default function ChatWorkspace({ authEnabled = false, defaultPassword = false, onAutoLockDaysChange, onPasswordChanged, onLogout, loggingOut = false }: ChatWorkspaceProps) {
   const { conversations, activeId, setActiveId, addMessage, stopResponse, retryResponse, deleteConversation, deleteAllConversations, renameConversation, togglePinConversation, editMessage, activeChat, isReplying, replyStage, showAIError } = useConversations();
   const aiProviders = useAIProviders();
   const realAI = isRealAIEnabled();
@@ -122,7 +131,7 @@ export default function ChatWorkspace() {
 
         {/* Workspace History & Search Dialogs */}
         {searchOpen && <ChatSearch open onClose={() => setSearchOpen(false)} conversations={conversations} onSelect={selectChat} />}
-        {settingsOpen && <ChatSettings onClose={() => setSettingsOpen(false)} hasChats={conversations.length > 0} onDeleteAll={() => { deleteAllConversations(); setDraftVersion((current) => current + 1); }} providers={aiProviders.providers} providersLoading={aiProviders.providersLoading} providersError={aiProviders.error} onAddProvider={async (provider) => { await aiProviders.addProvider(provider); }} onDeleteProvider={aiProviders.deleteProvider} onToggleProvider={aiProviders.updateProvider} onDefaultProvider={aiProviders.setDefaultProvider} />}
+        {settingsOpen && <ChatSettings onClose={() => setSettingsOpen(false)} hasChats={conversations.length > 0} onDeleteAll={() => { deleteAllConversations(); setDraftVersion((current) => current + 1); }} providers={aiProviders.providers} providersLoading={aiProviders.providersLoading} providersError={aiProviders.error} onAddProvider={async (provider) => { await aiProviders.addProvider(provider); }} onDeleteProvider={aiProviders.deleteProvider} onToggleProvider={aiProviders.updateProvider} onDefaultProvider={aiProviders.setDefaultProvider} authEnabled={authEnabled} defaultPassword={defaultPassword} onAutoLockDaysChange={onAutoLockDaysChange} onPasswordChanged={onPasswordChanged} onLogout={onLogout} loggingOut={loggingOut} />}
       </div>
       </AttachmentPreviewProvider>
     </MotionConfig>

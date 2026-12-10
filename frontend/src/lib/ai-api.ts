@@ -57,6 +57,20 @@ export interface AIModelsResponse {
   errors: { providerId: string; message: string }[];
 }
 
+export interface AuthStatus {
+  enabled: boolean;
+  authenticated: boolean;
+  defaultPassword: boolean;
+  autoLockDays?: 3 | 6 | 12;
+}
+
+export interface AccessSettings {
+  enabled: boolean;
+  passwordChanged: boolean;
+  autoLockDays: 3 | 6 | 12;
+  availableAutoLockDays: (3 | 6 | 12)[];
+}
+
 export const AI_BACKEND_URL =
   process.env.NEXT_PUBLIC_NEOUM_BACKEND_URL?.trim().replace(/\/$/, "") ?? "";
 
@@ -71,6 +85,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     response = await fetch(`${AI_BACKEND_URL}${path}`, {
       ...init,
       signal: init?.signal ?? AbortSignal.timeout(path === "/api/models/test" ? 100_000 : 30_000),
+      credentials: "include",
       headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
       cache: "no-store",
     });
@@ -81,6 +96,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && path !== "/api/auth/status" && path !== "/api/auth/login") {
+      window.dispatchEvent(new Event("neoum:authentication-required"));
+    }
     const body = await response.json().catch(() => null) as { detail?: unknown } | null;
     const detail = typeof body?.detail === "string" ? body.detail : `The Neoum backend returned HTTP ${response.status}.`;
     throw new Error(detail);
@@ -89,6 +107,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const aiApi = {
+  getAuthStatus: () => request<AuthStatus>("/api/auth/status"),
+  refreshSession: () => request<{ ok: boolean }>("/api/auth/activity", { method: "POST" }),
+  login: (password: string) => request<{ ok: boolean }>("/api/auth/login", { method: "POST", body: JSON.stringify({ password }) }),
+  logout: () => request<void>("/api/auth/logout", { method: "POST" }),
+  getAccessSettings: () => request<AccessSettings>("/api/auth/settings"),
+  updateAutoLock: (autoLockDays: 3 | 6 | 12) => request<{ autoLockDays: 3 | 6 | 12 }>("/api/auth/settings", { method: "PATCH", body: JSON.stringify({ autoLockDays }) }),
+  changePassword: (currentPassword: string, newPassword: string) => request<{ ok: boolean }>("/api/auth/password", { method: "POST", body: JSON.stringify({ currentPassword, newPassword }) }),
   listRemotes: (signal?: AbortSignal) => request<RemoteConnection[]>("/api/remotes", { signal }),
   inspectRemoteHost: (host: string, port: number) => request<{ hostKey: string; fingerprint: string }>("/api/remotes/host-key", { method: "POST", body: JSON.stringify({ host, port }) }),
   addRemote: (input: RemoteInput) => request<RemoteConnection>("/api/remotes", { method: "POST", body: JSON.stringify(input) }),
@@ -114,13 +139,17 @@ export const aiApi = {
     request<Conversation>(`/api/conversations/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(update) }),
   editMessage: (conversationId: string, messageId: string, content: string) =>
     request<Conversation>(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`, { method: "PUT", body: JSON.stringify({ content }) }),
-  sendMessage: (input: { conversationId: string | null; userMessageId: string; assistantMessageId: string; content: string; modelId: string; reasoningEffort: string }, signal: AbortSignal) =>
-    fetch(`${AI_BACKEND_URL}/api/chat`, {
+  sendMessage: async (input: { conversationId: string | null; userMessageId: string; assistantMessageId: string; content: string; modelId: string; reasoningEffort: string }, signal: AbortSignal) => {
+    const response = await fetch(`${AI_BACKEND_URL}/api/chat`, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(input),
       signal,
-    }),
+    });
+    if (response.status === 401) window.dispatchEvent(new Event("neoum:authentication-required"));
+    return response;
+  },
 };
 
 export function readSseEvent(block: string): { type: string; [key: string]: unknown } | null {

@@ -1,9 +1,17 @@
 """Encryption helpers for credentials stored in the local database."""
 
+import hashlib
+import hmac
+import secrets
+
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException, status
 
 from app.config import get_settings
+
+DEFAULT_PASSWORD = "1212"
+PASSWORD_ALGORITHM = "pbkdf2_sha256"
+PASSWORD_ITERATIONS = 600_000
 
 
 def _cipher() -> Fernet:
@@ -52,3 +60,24 @@ def decrypt_secret(value: str) -> str:
             status_code=503,
             detail="Remote credentials could not be decrypted. Check NEOUM_MASTER_KEY.",
         ) from error
+
+
+def hash_password(password: str) -> str:
+    """Hash an access password with a unique salt before durable storage."""
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PASSWORD_ITERATIONS)
+    return f"{PASSWORD_ALGORITHM}${PASSWORD_ITERATIONS}${salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, encoded: str) -> bool:
+    """Verify a password without exposing the stored hash or using plain text comparison."""
+    try:
+        algorithm, iterations, salt_hex, digest_hex = encoded.split("$", 3)
+        if algorithm != PASSWORD_ALGORITHM:
+            return False
+        salt = bytes.fromhex(salt_hex)
+        expected = bytes.fromhex(digest_hex)
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, int(iterations))
+        return hmac.compare_digest(actual, expected)
+    except (TypeError, ValueError):
+        return False

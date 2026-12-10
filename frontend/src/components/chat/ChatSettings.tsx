@@ -14,6 +14,7 @@ import AIProvidersSettings from "@/components/chat/AIProvidersSettings";
 import RemoteConnectionsSettings from "@/components/chat/RemoteConnectionsSettings";
 import { isRealAIEnabled } from "@/lib/ai-api";
 import type { AIProvider } from "@/lib/ai-api";
+import AccessSecuritySettings from "@/components/chat/AccessSecuritySettings";
 
 interface ChatSettingsProps {
   onClose: () => void;
@@ -26,6 +27,12 @@ interface ChatSettingsProps {
   onDeleteProvider: (id: string) => Promise<void>;
   onToggleProvider: (id: string, active: boolean) => Promise<void>;
   onDefaultProvider: (id: string) => Promise<void>;
+  authEnabled?: boolean;
+  defaultPassword?: boolean;
+  onAutoLockDaysChange?: (days: 3 | 6 | 12) => void;
+  onPasswordChanged?: () => void;
+  onLogout?: () => void;
+  loggingOut?: boolean;
 }
 
 const THEMES = [
@@ -47,7 +54,7 @@ const SETTINGS_SECTIONS = [
   { id: "about", label: "About", icon: FiInfo },
 ] as const;
 
-export default function ChatSettings({ onClose, onDeleteAll, hasChats, providers, providersLoading, providersError, onAddProvider, onDeleteProvider, onToggleProvider, onDefaultProvider }: ChatSettingsProps) {
+export default function ChatSettings({ onClose, onDeleteAll, hasChats, providers, providersLoading, providersError, onAddProvider, onDeleteProvider, onToggleProvider, onDefaultProvider, authEnabled = false, defaultPassword = false, onAutoLockDaysChange, onPasswordChanged, onLogout, loggingOut = false }: ChatSettingsProps) {
   const { theme, setTheme } = useTheme();
   const realAI = isRealAIEnabled();
   const [section, setSection] = useState<(typeof SETTINGS_SECTIONS)[number]["id"]>("appearance");
@@ -124,7 +131,8 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats, providers
           </section>}
           {section === "ai-providers" && <AIProvidersSettings demo={!realAI} providers={providers} loading={providersLoading} error={providersError} onAdd={onAddProvider} onDelete={onDeleteProvider} onToggle={onToggleProvider} onDefault={onDefaultProvider} />}
           {section === "remote-connections" && <RemoteConnectionsSettings demo={!realAI} />}
-          {section !== "appearance" && section !== "data" && section !== "about" && section !== "ai-providers" && section !== "remote-connections" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
+          {section === "access-security" && <AccessSecuritySettings authEnabled={authEnabled} defaultPassword={defaultPassword} onAutoLockDaysChange={onAutoLockDaysChange} onPasswordChanged={onPasswordChanged} onLogout={onLogout} loggingOut={loggingOut} />}
+          {section !== "appearance" && section !== "data" && section !== "about" && section !== "ai-providers" && section !== "remote-connections" && section !== "access-security" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
             <SectionIcon aria-hidden="true" className="text-secondary text-3xl" />
             <h3 className="text-base font-medium">{activeSection.label}</h3>
             <p className="text-secondary text-sm">Coming soon</p>

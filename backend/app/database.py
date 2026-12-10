@@ -63,6 +63,12 @@ def initialize_database() -> None:
                 value TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS auth_sessions (
+                id_hash TEXT PRIMARY KEY,
+                created_at TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS remote_connections (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
@@ -114,6 +120,9 @@ def initialize_database() -> None:
             connection.execute("ALTER TABLE messages ADD COLUMN reasoning TEXT NOT NULL DEFAULT ''")
         if "elapsed_ms" not in message_columns:
             connection.execute("ALTER TABLE messages ADD COLUMN elapsed_ms INTEGER")
+        from app.auth import ensure_auth_settings
+
+        ensure_auth_settings(connection)
         if not connection.execute("SELECT 1 FROM settings WHERE key = 'default_provider_id'").fetchone():
             provider = connection.execute("SELECT id FROM providers WHERE active = 1 ORDER BY created_at LIMIT 1").fetchone()
             if provider:
