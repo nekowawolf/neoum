@@ -5,6 +5,10 @@ export const effortLabels: Record<string, string> = {
   xhigh: "Extra High", max: "Max", ultra: "Ultra",
 };
 
+export function effortLabel(value: string) {
+  return Object.hasOwn(effortLabels, value) ? effortLabels[value] : value;
+}
+
 // Match K-Hype's visible effort controls; never expose Off/Auto.
 export function availableEfforts(levels: readonly string[] = []) {
   return effortOrder.filter((level) => levels.includes(level));

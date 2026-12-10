@@ -13,6 +13,7 @@ import type { ChatAttachment, ChatMessage } from "@/types/chat";
 import ChatReplyText from "@/components/chat/ChatReplyText";
 import ChatReasoning from "@/components/chat/ChatReasoning";
 import { isRealAIEnabled } from "@/lib/ai-api";
+import { effortLabel } from "@/lib/ai-options";
 import { isImageAttachment } from "@/utils/attachments";
 
 interface ChatMessageItemProps {
@@ -56,7 +57,7 @@ export default function ChatMessageItem({ message, animateEntrance = true, reply
           <ChatMessageEditor message={message} otherAttachmentCount={otherAttachmentCount} onSave={(content, attachments) => { onEdit(content, attachments); closeEditor(); }} onCancel={closeEditor} />
         ) : message.content && (isAssistant ? message.error ? <p role="alert" className="text-sm leading-7 whitespace-pre-wrap text-secondary [overflow-wrap:anywhere]">{message.content}</p> : <ChatReplyText content={message.content} revealing={isDemo && replyPhase === "revealing"} /> : <p className="text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] sm:text-base">{message.content}</p>)}
         {isAssistant && message.stopped && <p className="mt-3 text-sm text-secondary" role="status">You stopped this response.</p>}
-        {isAssistant && message.model && !replyPhase && <p className="text-muted mt-3 text-xs">{CHAT_MODELS.find((model) => model.id === message.model)?.name || message.model.split(":").slice(1).join(":") || message.model}{message.thinking ? ` · ${THINKING_OPTIONS.find((option) => option.value === message.thinking)?.label || message.thinking} effort` : ""}</p>}
+        {isAssistant && message.model && !replyPhase && <p className="text-muted mt-3 text-xs">{CHAT_MODELS.find((model) => model.id === message.model)?.name || message.model.split(":").slice(1).join(":") || message.model}{message.thinking ? ` · ${isDemo ? THINKING_OPTIONS.find((option) => option.value === message.thinking)?.label || message.thinking : effortLabel(message.thinking)} effort` : ""}</p>}
       </div>}
       {!editing && message.attachments.length > 0 && <ul aria-label="Message attachments" className={`mt-2 flex min-w-0 flex-wrap items-start gap-2.5 ${isAssistant ? "" : "justify-end"}`}>{message.attachments.map((file) => <li key={file.id} className="flex min-w-0 max-w-full"><ChatAttachmentCard file={file} sent compact={hasFileAttachments} /></li>)}</ul>}
       {!editing && !replyPhase && <div className={`message-actions flex gap-1 ${isAssistant ? "mt-1 justify-start" : "justify-end"}`}>

@@ -8,7 +8,7 @@ import Dropdown from "@/components/ui/dropdown";
 import { CHAT_MODELS, getThinkingOptions } from "@/constants/models";
 import type { ThinkingLevel } from "@/types/chat";
 import { aiApi, type AIModel } from "@/lib/ai-api";
-import { availableEfforts, effortLabels, selectedEffort } from "@/lib/ai-options";
+import { availableEfforts, effortLabel, selectedEffort } from "@/lib/ai-options";
 
 interface ChatModelPickerProps {
   model: string;
@@ -54,7 +54,7 @@ function ModelPickerContent({ model, thinking, onModelChange, onThinkingChange, 
   const loading = refreshing || (realAI && modelsLoading);
   const levels = realAI && selectedModel && "reasoningEfforts" in selectedModel ? selectedModel.reasoningEfforts : [];
   const options = realAI
-    ? availableEfforts(levels).map((value) => ({ value: value as ThinkingLevel, label: effortLabels[value] || value }))
+    ? availableEfforts(levels).map((value) => ({ value: value as ThinkingLevel, label: effortLabel(value) }))
     : getThinkingOptions(selectedModel?.id || CHAT_MODELS[0].id);
   const effort = realAI ? selectedEffort(levels, thinking) : thinking;
   const index = Math.max(0, options.findIndex((option) => option.value === effort));
