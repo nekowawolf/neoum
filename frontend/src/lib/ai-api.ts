@@ -12,6 +12,37 @@ export interface AIProvider {
   isDefault: boolean;
 }
 
+export type SSHAuthMethod = "key" | "agent" | "password" | "none";
+
+export interface RemoteInput {
+  name: string;
+  host: string;
+  port: number;
+  username: string;
+  authMethod: SSHAuthMethod;
+  privateKey: string;
+  passphrase: string;
+  password: string;
+  hostKey: string;
+  active: boolean;
+}
+
+export interface RemoteConnection {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  username: string;
+  authMethod: SSHAuthMethod;
+  hostKey: string;
+  fingerprint: string;
+  active: boolean;
+  lastStatus: "unknown" | "verified" | "failed";
+  lastCheckedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AIModel {
   id: string;
   providerId: string;
@@ -58,6 +89,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const aiApi = {
+  listRemotes: (signal?: AbortSignal) => request<RemoteConnection[]>("/api/remotes", { signal }),
+  inspectRemoteHost: (host: string, port: number) => request<{ hostKey: string; fingerprint: string }>("/api/remotes/host-key", { method: "POST", body: JSON.stringify({ host, port }) }),
+  addRemote: (input: RemoteInput) => request<RemoteConnection>("/api/remotes", { method: "POST", body: JSON.stringify(input) }),
+  editRemote: (id: string, input: RemoteInput) => request<RemoteConnection>(`/api/remotes/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }),
+  toggleRemote: (id: string, active: boolean) => request<RemoteConnection>(`/api/remotes/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ active }) }),
+  testRemote: (id: string) => request<{ ok: boolean; message: string }>(`/api/remotes/${encodeURIComponent(id)}/test`, { method: "POST" }),
+  deleteRemote: (id: string) => request<void>(`/api/remotes/${encodeURIComponent(id)}`, { method: "DELETE" }),
   listProviders: () => request<AIProvider[]>("/api/providers"),
   addProvider: (input: { name: string; baseUrl: string; apiKey: string }) =>
     request<AIProvider>("/api/providers", { method: "POST", body: JSON.stringify(input) }),

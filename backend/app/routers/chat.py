@@ -3,13 +3,12 @@
 import asyncio
 import json
 import logging
-import sqlite3
 from time import monotonic
 from collections.abc import AsyncIterator
 from uuid import uuid4
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.context import build_system_prompt
@@ -17,6 +16,7 @@ from app.database import database, now_iso
 from app.services.models import fetch_models
 from app.schemas import ChatRequest
 from app.security import decrypt_api_key
+from app.services.agent import stream_agent
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -43,19 +43,6 @@ def _update_assistant(message_id: str, content: str, status_value: str, reasonin
         )
 
 
-def _extract_text(delta: object) -> str:
-    """Read plain-text deltas from common OpenAI-compatible chat-completion chunks."""
-    if isinstance(delta, str):
-        return delta
-    if isinstance(delta, list):
-        return "".join(
-            part["text"]
-            for part in delta
-            if isinstance(part, dict) and isinstance(part.get("text"), str)
-        )
-    return ""
-
-
 def _upstream_error_message(error: Exception) -> str:
     """Return a useful, credential-safe chat error without exposing upstream bodies."""
     if isinstance(error, httpx.TimeoutException):
@@ -67,6 +54,8 @@ def _upstream_error_message(error: Exception) -> str:
             return "The AI provider rejected its API key. Check the key in AI Providers."
         if error.response.status_code == 429:
             return "The AI provider rate limit or account quota was reached. Try again later."
+        if error.response.status_code in {400, 422}:
+            return "The AI provider rejected this chat request. If SSH connections are configured, choose a model that supports OpenAI-compatible tool calling."
         return f"The AI provider returned HTTP {error.response.status_code}. Check its settings and retry."
     if isinstance(error, (json.JSONDecodeError, ValueError)):
         return "The AI provider returned an invalid streaming response. Check compatibility and retry."
@@ -136,6 +125,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
             (conversation_id, assistant_message_id, assistant_position),
         ).fetchall()
         system_prompt = build_system_prompt(connection)
+        tools_enabled = bool(connection.execute("SELECT 1 FROM remote_connections LIMIT 1").fetchone())
         connection.execute("UPDATE messages SET reasoning_effort = ? WHERE id IN (?, ?)", (payload.reasoning_effort or None, user_message_id, assistant_message_id))
 
     if not separator or not model_provider_id or not provider_model_id:
@@ -157,7 +147,6 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
         return
     provider = dict(provider_row)
 
-    upstream: httpx.Response | None = None
     try:
         if not provider["active"]:
             raise HTTPException(status_code=409, detail="This provider is inactive. Enable it in Settings or choose another model.")
@@ -177,25 +166,12 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
         upstream_messages.extend({"role": row["role"], "content": row["content"]} for row in history_rows)
         body["messages"] = upstream_messages
         client: httpx.AsyncClient = request.app.state.http_client
-        upstream_request = client.build_request(
-            "POST",
-            f"{provider['base_url']}/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}", "Accept": "text/event-stream"},
-            json=body,
-            timeout=CHAT_TIMEOUT,
-        )
-        upstream = await client.send(upstream_request, stream=True)
-        upstream.raise_for_status()
     except HTTPException as error:
-        if upstream is not None:
-            await upstream.aclose()
         message = error.detail if isinstance(error.detail, str) else "The selected model is unavailable."
         _update_assistant(assistant_message_id, message, "error")
         yield _event("error", message=message, conversationId=conversation_id)
         return
     except (httpx.HTTPError, ValueError) as error:
-        if upstream is not None:
-            await upstream.aclose()
         logger.warning("AI provider request could not start: %s", type(error).__name__)
         message = _upstream_error_message(error)
         _update_assistant(assistant_message_id, message, "error")
@@ -207,45 +183,30 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
     finished = False
     yield _event("start", conversationId=conversation_id, assistantMessageId=assistant_message_id)
     try:
-        async for line in upstream.aiter_lines():
-            if not line.startswith("data:"):
-                continue
-            data = line[5:].strip()
-            if data == "[DONE]":
-                finished = True
-                break
-            try:
-                chunk = json.loads(data)
-                choices = chunk.get("choices", [])
-                if not choices or not isinstance(choices[0], dict):
-                    continue
-                delta = choices[0].get("delta", {})
-                text = _extract_text(delta.get("content")) if isinstance(delta, dict) else ""
-                reasoning = (
-                    _extract_text(delta.get("reasoning_content")) or _extract_text(delta.get("reasoning"))
-                ) if isinstance(delta, dict) else ""
-            except (json.JSONDecodeError, AttributeError, TypeError, KeyError):
-                continue
-            if reasoning:
-                reasoning_text += reasoning
-                yield _event("reasoning", text=reasoning)
-            if text:
-                response_text += text
-                yield _event("delta", text=text)
+        async for event in stream_agent(client, f"{provider['base_url']}/chat/completions", api_key, body, CHAT_TIMEOUT, tools_enabled):
+            event_type = event.pop("type")
+            if event_type == "finish":
+                finished = event["finished"]
+            elif event_type == "reasoning":
+                reasoning_text += event["text"]
+                yield _event("reasoning", **event)
+            elif event_type == "delta":
+                response_text += event["text"]
+                yield _event("delta", **event)
+            else:
+                yield _event(event_type, **event)
         elapsed_ms = max(0, round((monotonic() - started_at) * 1000))
         _update_assistant(assistant_message_id, response_text, "complete" if finished else "stopped", reasoning_text, elapsed_ms)
         yield _event("done", stopped=not finished, conversationId=conversation_id, elapsedMs=elapsed_ms)
     except asyncio.CancelledError:
         _update_assistant(assistant_message_id, response_text, "stopped", reasoning_text, max(0, round((monotonic() - started_at) * 1000)))
         raise
-    except httpx.HTTPError as error:
+    except (httpx.HTTPError, ValueError, HTTPException) as error:
         message = _upstream_error_message(error)
         content = f"{response_text}\n\n{message}" if response_text else message
         elapsed_ms = max(0, round((monotonic() - started_at) * 1000))
         _update_assistant(assistant_message_id, content, "error", reasoning_text, elapsed_ms)
         yield _event("error", message=message, conversationId=conversation_id, elapsedMs=elapsed_ms)
-    finally:
-        await upstream.aclose()
 
 
 @router.post("")

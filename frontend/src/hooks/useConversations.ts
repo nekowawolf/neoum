@@ -344,6 +344,14 @@ export function useConversations() {
               messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
             } : chat));
             runningReplies.current.set(conversationId, { reply, startedAt: reply.startedAt });
+          } else if (event.type === "tool" && event.status === "running" && typeof event.name === "string") {
+            const toolLabels: Record<string, string> = { list_remote_connections: "Listing SSH connections", test_remote_connection: "Testing SSH connectivity", run_remote_command: "Running a remote SSH command" };
+            reply.reasoning = `${reply.reasoning || ""}\n\n${toolLabels[event.name] || "Using a remote tool"}…\n\n`;
+            setConversations((current) => current.map((chat) => chat.id === conversationId ? {
+              ...chat,
+              messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
+            } : chat));
+            runningReplies.current.set(conversationId, { reply, startedAt: reply.startedAt });
           } else if (event.type === "error") {
             const errorContent = typeof event.message === "string" ? event.message : "The AI provider request failed. Retry this response.";
             reply.content = reply.content ? `${reply.content}\n\n${errorContent}` : errorContent;

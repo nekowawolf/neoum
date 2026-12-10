@@ -12,7 +12,7 @@ from fastapi.encoders import jsonable_encoder
 
 from app.config import get_settings
 from app.database import initialize_database
-from app.routers import chat, conversations, providers
+from app.routers import chat, conversations, providers, remotes
 
 
 @asynccontextmanager
@@ -42,6 +42,7 @@ app.add_middleware(
 app.include_router(chat.router)
 app.include_router(conversations.router)
 app.include_router(providers.router)
+app.include_router(remotes.router)
 
 
 @app.exception_handler(RequestValidationError)

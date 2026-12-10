@@ -11,6 +11,7 @@ import Dropdown from "@/components/ui/dropdown";
 import { useTheme } from "@/hooks/useTheme";
 import type { ThemePreference } from "@/utils/darkmode";
 import AIProvidersSettings from "@/components/chat/AIProvidersSettings";
+import RemoteConnectionsSettings from "@/components/chat/RemoteConnectionsSettings";
 import { isRealAIEnabled } from "@/lib/ai-api";
 import type { AIProvider } from "@/lib/ai-api";
 
@@ -122,7 +123,8 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats, providers
             <a href="https://github.com/nekowawolf/neoum" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-solid border-divider px-5 py-2 text-[14px] hover:bg-hover" aria-label="View Neoum on GitHub (opens in a new tab)"><FaGithub aria-hidden="true" className="text-base" />View on GitHub</a>
           </section>}
           {section === "ai-providers" && <AIProvidersSettings demo={!realAI} providers={providers} loading={providersLoading} error={providersError} onAdd={onAddProvider} onDelete={onDeleteProvider} onToggle={onToggleProvider} onDefault={onDefaultProvider} />}
-          {section !== "appearance" && section !== "data" && section !== "about" && section !== "ai-providers" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
+          {section === "remote-connections" && <RemoteConnectionsSettings demo={!realAI} />}
+          {section !== "appearance" && section !== "data" && section !== "about" && section !== "ai-providers" && section !== "remote-connections" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
             <SectionIcon aria-hidden="true" className="text-secondary text-3xl" />
             <h3 className="text-base font-medium">{activeSection.label}</h3>
             <p className="text-secondary text-sm">Coming soon</p>

@@ -1,4 +1,4 @@
-"""Encryption helpers for provider credentials stored in the local database."""
+"""Encryption helpers for credentials stored in the local database."""
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException, status
@@ -11,7 +11,7 @@ def _cipher() -> Fernet:
     if not key:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Set NEOUM_MASTER_KEY in backend/.env before saving an AI provider.",
+            detail="Set NEOUM_MASTER_KEY in backend/.env before saving credentials.",
         )
     try:
         return Fernet(key.encode("ascii"))
@@ -35,4 +35,20 @@ def decrypt_api_key(encrypted_api_key: str) -> str:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="A provider API key could not be decrypted. Check NEOUM_MASTER_KEY.",
+        ) from error
+
+
+def encrypt_secret(value: str) -> str:
+    """Encrypt remote credentials without exposing them to model or API responses."""
+    return _cipher().encrypt(value.encode("utf-8")).decode("ascii")
+
+
+def decrypt_secret(value: str) -> str:
+    """Recover a remote credential only for the duration of a backend operation."""
+    try:
+        return _cipher().decrypt(value.encode("ascii")).decode("utf-8")
+    except (InvalidToken, UnicodeError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Remote credentials could not be decrypted. Check NEOUM_MASTER_KEY.",
         ) from error

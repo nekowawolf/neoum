@@ -9,6 +9,7 @@ export type MarkdownBlock =
   | { type: "code"; text: string; language: string }
   | { type: "quote"; children: MarkdownBlock[] }
   | { type: "list"; ordered: boolean; start: number; items: MarkdownBlock[][] }
+  | { type: "table"; headers: string[]; alignments: ("left" | "center" | "right")[]; rows: string[][] }
   | { type: "rule" };
 
 export function safeMarkdownUrl(value: string) {
@@ -21,7 +22,7 @@ export function safeMarkdownUrl(value: string) {
 export function parseInlineMarkdown(text: string, depth = 0): InlineMarkdown[] {
   if (depth > 12) return [{ type: "text", text }];
   const tokens: InlineMarkdown[] = [];
-  const pattern = /\\([\\`*_[\]{}()#+.!>~-])|(`+)([^`]+?)\2|\[([^\]\n]+)\]\(([^\s)]+)(?:\s+"[^"]*")?\)|(https?:\/\/[^\s<>]+)|\*\*([^\n]+?)\*\*|__([^\n]+?)__|~~([^\n]+?)~~|\*([^*\n]+?)\*|(?<!\w)_([^_\n]+?)_(?!\w)/g;
+  const pattern = /\\([\\`*_[\]{}()#+.!>~|\-])|(`+)([^`]+?)\2|\[([^\]\n]+)\]\(([^\s)]+)(?:\s+"[^"]*")?\)|(https?:\/\/[^\s<>]+)|\*\*([^\n]+?)\*\*|__([^\n]+?)__|~~([^\n]+?)~~|\*([^*\n]+?)\*|(?<!\w)_([^_\n]+?)_(?!\w)/g;
   let cursor = 0;
   for (const match of text.matchAll(pattern)) {
     const index = match.index;
@@ -49,6 +50,33 @@ export function parseInlineMarkdown(text: string, depth = 0): InlineMarkdown[] {
 const listPattern = /^(\s*)([-+*]|\d+[.)])\s+(.*)$/;
 const rulePattern = /^\s{0,3}(?:\*\s*){3,}$|^\s{0,3}(?:-\s*){3,}$|^\s{0,3}(?:_\s*){3,}$/;
 const blockStart = (line: string) => /^\s{0,3}(?:#{1,6}\s|`{3,}|~{3,}|>)/.test(line) || listPattern.test(line) || rulePattern.test(line);
+
+function splitTableRow(line: string): string[] | null {
+  const text = line.trim();
+  const cells: string[] = [];
+  let start = 0;
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] === "\\") { index++; continue; }
+    if (text[index] === "|") {
+      cells.push(text.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+  if (!cells.length) return null;
+  cells.push(text.slice(start).trim());
+  if (text.startsWith("|")) cells.shift();
+  if (start === text.length) cells.pop();
+  return cells;
+}
+
+function tableHeader(line: string, delimiter?: string) {
+  if (!delimiter) return null;
+  const headers = splitTableRow(line);
+  const separators = splitTableRow(delimiter);
+  if (!headers?.length || !separators || headers.length !== separators.length || !separators.every((cell) => /^:?-+:?$/.test(cell))) return null;
+  const alignments = separators.map((cell): "left" | "center" | "right" => cell.endsWith(":") ? cell.startsWith(":") ? "center" : "right" : "left");
+  return { headers, alignments };
+}
 
 export function parseMarkdown(content: string, depth = 0): MarkdownBlock[] {
   if (depth > 12) return [{ type: "paragraph", text: content }];
@@ -100,9 +128,22 @@ export function parseMarkdown(content: string, depth = 0): MarkdownBlock[] {
       }
       blocks.push({ type: "list", ordered, start: ordered ? parseInt(list[2], 10) : 1, items });
     } else {
+      const table = tableHeader(line, lines[index + 1]);
+      if (table) {
+        const rows: string[][] = [];
+        index += 2;
+        while (index < lines.length && lines[index].trim() && !blockStart(lines[index])) {
+          const cells = splitTableRow(lines[index]);
+          if (!cells) break;
+          rows.push(table.headers.map((_, column) => cells[column] ?? ""));
+          index++;
+        }
+        blocks.push({ type: "table", ...table, rows });
+        continue;
+      }
       const paragraph = [line];
       index++;
-      while (index < lines.length && lines[index].trim() && !blockStart(lines[index])) paragraph.push(lines[index++]);
+      while (index < lines.length && lines[index].trim() && !blockStart(lines[index]) && !tableHeader(lines[index], lines[index + 1])) paragraph.push(lines[index++]);
       blocks.push({ type: "paragraph", text: paragraph.join("\n") });
     }
   }

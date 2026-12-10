@@ -13,6 +13,15 @@ function renderInline(tokens: InlineMarkdown[], insideLink = false): ReactNode[]
 
 function renderBlocks(blocks: MarkdownBlock[], compact: boolean) {
   return blocks.map((block, index) => {
+    if (block.type === "table") {
+      const alignmentClass = (column: number) => block.alignments[column] === "right" ? "text-right" : block.alignments[column] === "center" ? "text-center" : "text-left";
+      return <div key={index} role="region" aria-label="Message table" tabIndex={0} className="my-3 max-w-full overflow-x-auto overscroll-x-contain rounded-xl border border-solid border-divider focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current">
+        <table className={`w-full border-collapse ${compact ? "text-xs leading-5" : "text-sm leading-6"}`}>
+          <thead className="bg-stack-chip"><tr>{block.headers.map((cell, column) => <th key={column} scope="col" className={`min-w-28 border-b border-solid border-divider px-4 py-3 align-top font-semibold ${alignmentClass(column)}`}>{renderInline(parseInlineMarkdown(cell))}</th>)}</tr></thead>
+          <tbody>{block.rows.map((row, rowIndex) => <tr key={rowIndex} className="border-b border-solid border-divider last:border-b-0">{row.map((cell, column) => <td key={column} className={`px-4 py-3 align-top ${alignmentClass(column)}`}>{renderInline(parseInlineMarkdown(cell))}</td>)}</tr>)}</tbody>
+        </table>
+      </div>;
+    }
     if (block.type === "code") return <div key={index} className="my-3 min-w-0 overflow-hidden rounded-xl border border-solid border-divider bg-stack-chip">{block.language && <div className="border-b border-solid border-divider px-3 py-1 text-xs text-muted">{block.language}</div>}<pre className={`max-w-full overflow-x-auto overscroll-x-contain p-3 ${compact ? "text-xs leading-5" : "text-sm leading-6"}`}><code>{block.text}</code></pre></div>;
     if (block.type === "rule") return <hr key={index} className="my-4 border-0 border-t border-solid border-divider" />;
     if (block.type === "quote") return <blockquote key={index} className="my-3 border-l-2 border-solid border-divider pl-4 text-secondary">{renderBlocks(block.children, compact)}</blockquote>;
