@@ -112,11 +112,11 @@ export default function WorkspaceAccessGate() {
   if (status.enabled && !status.authenticated) return (
     <main className="flex min-h-dvh items-center justify-center px-6 py-12">
       <section aria-labelledby="login-heading" className="w-full max-w-[380px]">
-        <div className="mb-7 flex justify-center">
-          <Logo className="size-[60px]" />
+        <div className="mb-3 flex justify-start">
+          <Logo className="size-10" />
         </div>
         <h1 id="login-heading" className="text-3xl font-semibold tracking-tight">Welcome back</h1>
-        <p className="mt-2 text-sm leading-6 text-secondary">Sign in to access your Neoum AI workspace, conversations, and connected tools.</p>
+        <p className="mt-2 text-sm leading-6 text-secondary">Sign in to access your Neoum AI workspace</p>
         <div className="my-7 border-t border-solid border-divider" />
         <form onSubmit={(event) => void submitLogin(event)} className="space-y-5">
           <label htmlFor="workspace-password" className="block text-sm text-secondary">Password</label>
@@ -126,7 +126,12 @@ export default function WorkspaceAccessGate() {
             {submitting ? <><NeoumLoading size={20} label="Signing in" />Signing in…</> : <><FiLock aria-hidden="true" />Sign in</>}
           </button>
         </form>
-        {status.defaultPassword && <p className="mt-5 text-center text-xs leading-5 text-muted">Default password: <span className="font-medium text-secondary">1212</span> · Change it in Settings → Access &amp; Security.</p>}
+        {status.defaultPassword && (
+          <p className="mt-5 text-center text-xs leading-5 text-muted">
+            <span className="block">Default password: <span className="font-medium text-secondary">1212</span></span>
+            <span className="block">Change it in Settings → Access &amp; Security.</span>
+          </p>
+        )}
       </section>
     </main>
   );
