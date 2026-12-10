@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { FiLoader, FiLogOut } from "react-icons/fi";
+import { FiLogOut } from "react-icons/fi";
 import { toast } from "sonner";
+import NeoumLoading from "@/components/ui/neoumloading";
 import { aiApi, isRealAIEnabled, type AccessSettings } from "@/lib/ai-api";
 
 interface AccessSecuritySettingsProps {
@@ -96,7 +97,7 @@ export default function AccessSecuritySettings({ authEnabled, defaultPassword, o
         <legend className="sr-only">Automatic lock duration</legend>
         {LOCK_DURATIONS.map((days) => <label key={days} className="relative cursor-pointer">
           <input type="radio" name="auto-lock-duration" value={days} checked={settings?.autoLockDays === days} onChange={() => void updateLockDuration(days)} className="peer sr-only" />
-          <span className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-solid border-divider px-2 text-[13px] text-secondary transition-colors peer-checked:border-accent peer-checked:bg-stack-chip peer-checked:text-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent mobile:text-xs">{days} days{savingDuration && settings?.autoLockDays !== days && <FiLoader aria-hidden="true" className="animate-spin text-xs" />}</span>
+          <span className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-solid border-divider px-2 text-[13px] text-secondary transition-colors peer-checked:border-accent peer-checked:bg-stack-chip peer-checked:text-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent mobile:text-xs">{days} days{savingDuration && settings?.autoLockDays !== days && <NeoumLoading size={16} label="Saving auto-lock duration" />}</span>
         </label>)}
       </fieldset>
       {!authEnabled && <p className="mt-3 text-xs leading-5 text-muted">Sign-in and auto-lock are off in local mode.</p>}
@@ -112,14 +113,14 @@ export default function AccessSecuritySettings({ authEnabled, defaultPassword, o
       <label className="block text-xs text-secondary">New password<input required type="password" autoComplete="new-password" minLength={4} maxLength={256} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="At least 4 characters" className={INPUT_CLASS} /></label>
       <label className="block text-xs text-secondary">Confirm new password<input required type="password" autoComplete="new-password" minLength={4} maxLength={256} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter your new password" className={INPUT_CLASS} /></label>
       {!backendEnabled && <p className="text-xs leading-5 text-muted">Connect a backend to manage security settings.</p>}
-      <div className="flex justify-end"><button type="submit" disabled={!settings || loading || savingPassword || !currentPassword || !newPassword || !confirmPassword} className={ACTION_CLASS}>{savingPassword && <FiLoader aria-hidden="true" className="animate-spin" />}{savingPassword ? "Updating…" : "Change password"}</button></div>
+      <div className="flex justify-end"><button type="submit" disabled={!settings || loading || savingPassword || !currentPassword || !newPassword || !confirmPassword} className={ACTION_CLASS}>{savingPassword && <NeoumLoading size={20} label="Updating password" />}{savingPassword ? "Updating…" : "Change password"}</button></div>
     </form>
 
     {error && <p role="alert" className="text-xs leading-5 text-red-500">{error}</p>}
 
     {authEnabled && onLogout && <div className="flex items-center justify-between gap-4 border-t border-solid border-divider pt-5">
       <div><h4 className="text-sm text-secondary">End your session</h4><p className="mt-1.5 text-xs leading-5 text-muted">Lock this device.</p></div>
-      <button type="button" disabled={loggingOut} onClick={onLogout} className={`${ACTION_CLASS} shrink-0`}>{loggingOut && <FiLoader aria-hidden="true" className="animate-spin" />}<FiLogOut aria-hidden="true" />Sign out</button>
+      <button type="button" disabled={loggingOut} onClick={onLogout} className={`${ACTION_CLASS} shrink-0`}>{loggingOut && <NeoumLoading size={20} label="Signing out" />}<FiLogOut aria-hidden="true" />Sign out</button>
     </div>}
   </section>;
 }

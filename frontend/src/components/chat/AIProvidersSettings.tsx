@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { FiCheck, FiCpu, FiLoader, FiPlus, FiStar, FiTrash2, FiX } from "react-icons/fi";
+import { FiCheck, FiCpu, FiPlus, FiStar, FiTrash2, FiX } from "react-icons/fi";
 import { toast } from "sonner";
+import NeoumLoading from "@/components/ui/neoumloading";
 import Dialog from "@/components/ui/dialog";
 import { aiApi, type AIProvider } from "@/lib/ai-api";
 
@@ -105,11 +106,11 @@ export default function AIProvidersSettings({ demo = false, providers, loading, 
       <div className="flex items-center justify-between"><h4 className="text-sm text-secondary">New provider</h4><button type="button" disabled={saving} onClick={() => { setShowForm(false); setApiKey(""); invalidate(); }} aria-label="Close provider form" className="inline-flex size-8 items-center justify-center rounded-full hover:bg-hover"><FiX aria-hidden="true" /></button></div>
       <label className="block text-xs text-secondary">Name<input autoFocus required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="My provider" className={inputClass} /></label>
       <label className="block text-xs text-secondary">Base URL<input required type="url" maxLength={2048} value={baseUrl} onChange={(event) => { setBaseUrl(event.target.value); invalidate(); }} placeholder="https://api.example.com/v1" className={inputClass} /></label>
-      <div><label htmlFor="provider-api-key" className="block text-xs text-secondary">API Key</label><div className="mt-2 flex min-w-0 items-center gap-2"><input id="provider-api-key" required type="password" maxLength={4096} autoComplete="new-password" value={apiKey} onChange={(event) => { setApiKey(event.target.value); invalidate(); }} placeholder="Enter API key" aria-describedby={validation ? "provider-key-result" : undefined} className={`${inputClass} !mt-0 flex-1`} /><button type="button" disabled={testing || saving || (!demo && (!baseUrl.trim() || !apiKey.trim()))} aria-label="Validate API key" onClick={() => void validateKey()} className={`${actionClass} inline-flex shrink-0 items-center gap-1.5 !px-3 text-xs`}>{testing ? <FiLoader className="animate-spin" aria-hidden="true" /> : <FiCheck aria-hidden="true" />}{testing ? "Checking…" : "Validate"}</button></div>
+      <div><label htmlFor="provider-api-key" className="block text-xs text-secondary">API Key</label><div className="mt-2 flex min-w-0 items-center gap-2"><input id="provider-api-key" required type="password" maxLength={4096} autoComplete="new-password" value={apiKey} onChange={(event) => { setApiKey(event.target.value); invalidate(); }} placeholder="Enter API key" aria-describedby={validation ? "provider-key-result" : undefined} className={`${inputClass} !mt-0 flex-1`} /><button type="button" disabled={testing || saving || (!demo && (!baseUrl.trim() || !apiKey.trim()))} aria-label="Validate API key" onClick={() => void validateKey()} className={`${actionClass} inline-flex shrink-0 items-center gap-1.5 !px-3 text-xs`}>{testing ? <NeoumLoading size={20} label="Validating API key" /> : <FiCheck aria-hidden="true" />}{testing ? "Checking…" : "Validate"}</button></div>
         {validation && <p id="provider-key-result" role={validation.ok ? "status" : "alert"} className={`mt-2 text-xs leading-5 ${validation.ok ? "text-green-600 dark:text-green-400" : "danger-text"}`}>{validation.message}</p>}
       </div>
       <p className="text-xs leading-5 text-muted">Connect any OpenAI-compatible API using its base URL and API key.</p>
-      <div className="flex justify-end"><button type="submit" disabled={saving || testing || loading} className={`${actionClass} inline-flex items-center gap-2`}>{saving && <FiLoader aria-hidden="true" className="animate-spin" />}{saving ? "Connecting…" : "Connect"}</button></div>
+      <div className="flex justify-end"><button type="submit" disabled={saving || testing || loading} className={`${actionClass} inline-flex items-center gap-2`}>{saving && <NeoumLoading size={20} label="Connecting provider" />}{saving ? "Connecting…" : "Connect"}</button></div>
     </form>}
     {loading && providers.length === 0 && <p role="status" className="text-xs text-muted">Loading providers…</p>}
     {!loading && providers.length === 0 && <p className="py-3 text-center text-xs text-muted">No providers connected.</p>}

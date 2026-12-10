@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Logo from "@/components/Logo";
-import { FiLoader, FiLock } from "react-icons/fi";
+import { FiLock } from "react-icons/fi";
+import NeoumLoading from "@/components/ui/neoumloading";
 import { toast } from "sonner";
 import ChatWorkspace from "@/components/chat/ChatWorkspace";
 import { aiApi, isRealAIEnabled, type AuthStatus } from "@/lib/ai-api";
@@ -104,7 +105,7 @@ export default function WorkspaceAccessGate() {
 
   if (!status) return (
     <main className="flex min-h-dvh items-center justify-center px-6" aria-live="polite">
-      {error ? <p role="alert" className="max-w-md text-center text-sm text-secondary">{error}</p> : <FiLoader aria-label="Connecting to Neoum" className="animate-spin text-2xl text-secondary" />}
+      {error ? <p role="alert" className="max-w-md text-center text-sm text-secondary">{error}</p> : <NeoumLoading label="Connecting to Neoum" />}
     </main>
   );
 
@@ -122,7 +123,7 @@ export default function WorkspaceAccessGate() {
           <input id="workspace-password" autoFocus required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" aria-describedby={error ? "login-message" : undefined} className="-mt-3 block min-h-11 w-full rounded-xl border border-solid border-divider bg-transparent px-3.5 text-sm text-primary placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20" />
           {error && <p id="login-message" role="alert" className="text-sm text-red-500">{error}</p>}
           <button type="submit" disabled={submitting || !password} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-send px-5 text-sm font-medium text-white transition-colors enabled:hover:bg-send-hover disabled:cursor-not-allowed disabled:opacity-55">
-            {submitting ? <><FiLoader aria-hidden="true" className="animate-spin" />Signing in…</> : <><FiLock aria-hidden="true" />Sign in</>}
+            {submitting ? <><NeoumLoading size={20} label="Signing in" />Signing in…</> : <><FiLock aria-hidden="true" />Sign in</>}
           </button>
         </form>
         {status.defaultPassword && <p className="mt-5 text-center text-xs leading-5 text-muted">Default password: <span className="font-medium text-secondary">1212</span> · Change it in Settings → Access &amp; Security.</p>}

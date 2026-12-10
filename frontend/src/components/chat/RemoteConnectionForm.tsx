@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { FiCheck, FiChevronDown, FiLoader, FiShield, FiX } from "react-icons/fi";
+import { FiCheck, FiChevronDown, FiShield, FiX } from "react-icons/fi";
 import { toast } from "sonner";
+import NeoumLoading from "@/components/ui/neoumloading";
 import Dropdown from "@/components/ui/dropdown";
 import { aiApi, type RemoteConnection, type RemoteInput, type SSHAuthMethod } from "@/lib/ai-api";
 
@@ -83,7 +84,7 @@ export default function RemoteConnectionForm({ demo, connection, onSave, onClose
       </Dropdown><p className="mt-2 text-xs leading-5 text-muted">{method.description}</p></div>
       {authMethod === "key" && <><label className="block text-xs text-secondary">Private key<textarea required={!retainCredentials} rows={5} maxLength={32768} autoComplete="off" spellCheck={false} value={privateKey} onChange={(event) => setPrivateKey(event.target.value)} placeholder={retainCredentials ? "Leave blank to keep the saved private key" : "-----BEGIN OPENSSH PRIVATE KEY-----"} className={`${inputClass} resize-y py-3 font-mono text-xs`} /></label><label className="block text-xs text-secondary">Key passphrase (optional)<input type="password" autoComplete="new-password" maxLength={4096} value={passphrase} onChange={(event) => setPassphrase(event.target.value)} placeholder={retainCredentials ? "Leave blank to keep the saved passphrase" : "For encrypted private keys"} className={inputClass} /></label></>}
       {authMethod === "password" && <label className="block text-xs text-secondary">Password<input required={!retainCredentials} type="password" autoComplete="new-password" maxLength={4096} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={retainCredentials ? "Leave blank to keep the saved password" : "Server password"} className={inputClass} /></label>}
-      <div className="space-y-3 rounded-xl border border-solid border-divider p-3"><div className="flex flex-wrap items-center justify-between gap-3"><span className="inline-flex items-center gap-2 text-xs text-secondary"><FiShield aria-hidden="true" />Server identity</span><button type="button" disabled={checking || !host.trim() || !Number.isInteger(Number(port)) || Number(port) < 1 || Number(port) > 65535} onClick={() => void inspect()} className={`${actionClass} inline-flex items-center gap-2 !text-xs`}>{checking && <FiLoader className="animate-spin" aria-hidden="true" />}{checking ? "Checking…" : identity ? "Recheck host key" : "Get host key"}</button></div>
+      <div className="space-y-3 rounded-xl border border-solid border-divider p-3"><div className="flex flex-wrap items-center justify-between gap-3"><span className="inline-flex items-center gap-2 text-xs text-secondary"><FiShield aria-hidden="true" />Server identity</span><button type="button" disabled={checking || !host.trim() || !Number.isInteger(Number(port)) || Number(port) < 1 || Number(port) > 65535} onClick={() => void inspect()} className={`${actionClass} inline-flex items-center gap-2 !text-xs`}>{checking && <NeoumLoading size={20} label="Checking server identity" />}{checking ? "Checking…" : identity ? "Recheck host key" : "Get host key"}</button></div>
         {identity && <><p className="break-all font-mono text-[11px] leading-5 text-secondary">{identity.fingerprint}</p><label className="flex items-start gap-2 text-xs leading-5 text-secondary"><input type="checkbox" checked={trusted} onChange={(event) => setTrusted(event.target.checked)} className="mt-1 accent-[var(--text-primary)]" /><span>I verified this fingerprint with my provider and trust this server.</span></label></>}
         {!identity && <p className="text-xs leading-5 text-muted">Verify the fingerprint with your server provider before trusting it.</p>}
       </div>
@@ -91,6 +92,6 @@ export default function RemoteConnectionForm({ demo, connection, onSave, onClose
     </fieldset>
     <p className="text-xs leading-5 text-muted">Credentials are encrypted and never sent to the AI model.</p>
     {error && <p role="alert" className="text-xs leading-5 danger-text">{error}</p>}
-    <div className="flex justify-end"><button type="submit" disabled={saving || checking || !trusted || !identity} className={`${actionClass} inline-flex items-center gap-2`}>{saving && <FiLoader className="animate-spin" aria-hidden="true" />}{saving ? "Verifying…" : connection ? "Save connection" : "Connect"}</button></div>
+    <div className="flex justify-end"><button type="submit" disabled={saving || checking || !trusted || !identity} className={`${actionClass} inline-flex items-center gap-2`}>{saving && <NeoumLoading size={20} label="Verifying SSH connection" />}{saving ? "Verifying…" : connection ? "Save connection" : "Connect"}</button></div>
   </form>;
 }

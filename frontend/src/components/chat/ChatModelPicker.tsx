@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { FiCheck, FiChevronDown, FiPlay, FiRefreshCw, FiSearch, FiStar } from "react-icons/fi";
 import { toast } from "sonner";
+import NeoumLoading from "@/components/ui/neoumloading";
 import Dropdown from "@/components/ui/dropdown";
 import { CHAT_MODELS, getThinkingOptions } from "@/constants/models";
 import type { ThinkingLevel } from "@/types/chat";
@@ -108,12 +109,12 @@ function ModelPickerContent({ model, thinking, onModelChange, onThinkingChange, 
     <div className="flex min-w-0 min-h-0 flex-1 flex-col">
       {/* Model Selection and Provider Health Actions */}
       <div className="grid shrink-0 grid-cols-[32px_minmax(0,1fr)_32px] [align-items:start] gap-1">
-        <button type="button" disabled={testing || loading || savingDefault || (realAI && !model)} className="icon-button inline-flex size-8 shrink-0 items-center justify-center rounded-full text-icon text-base hover:bg-hover disabled:opacity-40" aria-label="Test API" title="Test API · may use provider credits" onClick={() => void testModel()}>{testing ? <FiRefreshCw className="animate-spin" aria-hidden="true" /> : <FiPlay aria-hidden="true" />}</button>
+        <button type="button" disabled={testing || loading || savingDefault || (realAI && !model)} className="icon-button inline-flex size-8 shrink-0 items-center justify-center rounded-full text-icon text-base hover:bg-hover disabled:opacity-40" aria-label="Test API" title="Test API · may use provider credits" onClick={() => void testModel()}>{testing ? <NeoumLoading size={20} label="Testing API connection" /> : <FiPlay aria-hidden="true" />}</button>
         <div className="min-w-0 text-center">
           <p className="text-send text-[18px] font-medium leading-7" aria-label="Thinking effort" aria-live="polite">{loading ? "Loading…" : options[index]?.label || "Default"}</p>
           <button type="button" className="model-name-toggle flex max-w-full items-center justify-center gap-1.5 mx-auto rounded-lg px-1.5 py-1 text-secondary text-[12px] hover:bg-hover" aria-label="Show model list" aria-expanded={showModels} aria-controls={showModels ? listId : undefined} title={selectedModel?.name || "Choose model"} onClick={() => { setShowModels((current) => !current); setQuery(""); }}><span className="truncate">{selectedModel?.name || (modelsLoading ? "Loading models…" : realAI ? "Choose model" : CHAT_MODELS[0].name)}</span><FiChevronDown className={showModels ? "rotate-180" : ""} aria-hidden="true" /></button>
         </div>
-        <button type="button" disabled={testing || loading || savingDefault} className="icon-button inline-flex size-8 shrink-0 items-center justify-center rounded-full text-icon text-base hover:bg-hover disabled:opacity-40" aria-label="Refresh models" title="Refresh models" onClick={() => { if (realAI) void refreshModels(); else toast.info("Not available in the demo. Run Neoum locally to refresh models."); }}><FiRefreshCw className={loading ? "animate-spin" : ""} aria-hidden="true" /></button>
+        <button type="button" disabled={testing || loading || savingDefault} className="icon-button inline-flex size-8 shrink-0 items-center justify-center rounded-full text-icon text-base hover:bg-hover disabled:opacity-40" aria-label="Refresh models" title="Refresh models" onClick={() => { if (realAI) void refreshModels(); else toast.info("Not available in the demo. Run Neoum locally to refresh models."); }}>{loading ? <NeoumLoading size={20} label="Refreshing models" /> : <FiRefreshCw aria-hidden="true" />}</button>
       </div>
 
       {/* Native Stepped Range Keeps Pointer, Touch, and Arrow-Key Input Working */}
