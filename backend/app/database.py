@@ -120,6 +120,13 @@ def initialize_database() -> None:
             connection.execute("ALTER TABLE messages ADD COLUMN reasoning TEXT NOT NULL DEFAULT ''")
         if "elapsed_ms" not in message_columns:
             connection.execute("ALTER TABLE messages ADD COLUMN elapsed_ms INTEGER")
+        conversation_columns = {row[1] for row in connection.execute("PRAGMA table_info(conversations)")}
+        if "title_state" not in conversation_columns:
+            # Existing titles may be user-written; never replace them automatically.
+            connection.execute("ALTER TABLE conversations ADD COLUMN title_state TEXT NOT NULL DEFAULT 'manual'")
+        connection.execute(
+            "UPDATE conversations SET title = 'New chat' WHERE title_state = 'pending' AND title = 'New conversation'"
+        )
         from app.auth import ensure_auth_settings
 
         ensure_auth_settings(connection)

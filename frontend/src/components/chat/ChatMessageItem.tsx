@@ -63,7 +63,7 @@ export default function ChatMessageItem({ message, animateEntrance = true, reply
       {!editing && !replyPhase && <div className={`message-actions flex gap-1 ${isAssistant ? "mt-1 justify-start" : "justify-end"}`}>
         <button type="button" className="icon-button inline-flex size-10 shrink-0 items-center justify-center rounded-full text-icon text-[20px] hover:bg-hover !size-9 !text-base" aria-label={isAssistant ? "Copy AI message" : "Copy your message"} title="Copy" disabled={!message.content} onClick={copyMessage}><FiCopy /></button>
         {isAssistant && <button type="button" disabled={isReplying} className="icon-button inline-flex size-10 shrink-0 items-center justify-center rounded-full text-icon text-[20px] hover:bg-hover !size-9 !text-xl disabled:opacity-40" aria-label="Retry AI response" title="Retry" onClick={onRetry}><MdOutlineRefresh /></button>}
-        {!isAssistant && <button ref={editButtonRef} type="button" className="icon-button inline-flex size-10 shrink-0 items-center justify-center rounded-full text-icon text-[20px] hover:bg-hover !size-9 !text-base" aria-label="Edit your message" title="Edit" onClick={() => setEditing(true)}><VscEdit /></button>}
+        {!isAssistant && <button ref={editButtonRef} type="button" disabled={isReplying} className="icon-button inline-flex size-10 shrink-0 items-center justify-center rounded-full text-icon text-[20px] hover:bg-hover !size-9 !text-base disabled:opacity-40" aria-label="Edit your message" title="Edit" onClick={() => setEditing(true)}><VscEdit /></button>}
       </div>}
     </motion.article>
   );

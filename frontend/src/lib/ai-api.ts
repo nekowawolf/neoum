@@ -137,8 +137,10 @@ export const aiApi = {
   deleteAllConversations: () => request<void>("/api/conversations", { method: "DELETE" }),
   updateConversation: (id: string, update: { title?: string; pinned?: boolean }) =>
     request<Conversation>(`/api/conversations/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(update) }),
-  editMessage: (conversationId: string, messageId: string, content: string) =>
-    request<Conversation>(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`, { method: "PUT", body: JSON.stringify({ content }) }),
+  editMessage: (conversationId: string, messageId: string, content: string, signal?: AbortSignal) =>
+    request<Conversation>(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`, { method: "PUT", body: JSON.stringify({ content }), signal }),
+  generateTitle: (conversationId: string, modelId: string) =>
+    request<{ title: string }>(`/api/conversations/${encodeURIComponent(conversationId)}/title`, { method: "POST", body: JSON.stringify({ modelId }) }),
   sendMessage: async (input: { conversationId: string | null; userMessageId: string; assistantMessageId: string; content: string; modelId: string; reasoningEffort: string }, signal: AbortSignal) => {
     const response = await fetch(`${AI_BACKEND_URL}/api/chat`, {
       method: "POST",

@@ -73,9 +73,9 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
     with database() as connection:
         now = now_iso()
         connection.execute(
-            """INSERT INTO conversations (id, title, created_at, updated_at)
-               VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at""",
-            (conversation_id, payload.content.strip()[:60] or "New conversation", now, now),
+            """INSERT INTO conversations (id, title, title_state, created_at, updated_at)
+               VALUES (?, ?, 'pending', ?, ?) ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at""",
+            (conversation_id, "New chat", now, now),
         )
         next_position = connection.execute(
             "SELECT COALESCE(MAX(position), -1) + 1 AS position FROM messages WHERE conversation_id = ?",

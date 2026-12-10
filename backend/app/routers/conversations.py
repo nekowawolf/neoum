@@ -2,11 +2,12 @@
 
 import sqlite3
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.database import database, get_conversation, now_iso
-from app.schemas import ConversationMessageUpdate
+from app.schemas import ConversationMessageUpdate, DefaultModelRequest
+from app.services.titles import generate_conversation_title
 
 router = APIRouter(prefix="/api/conversations", tags=["conversations"])
 
@@ -51,6 +52,7 @@ def update_conversation(conversation_id: str, update: ConversationUpdate) -> dic
             changes["title"] = changes["title"].strip()
             if not changes["title"]:
                 raise HTTPException(status_code=422, detail="Conversation title cannot be empty.")
+            connection.execute("UPDATE conversations SET title_state = 'manual' WHERE id = ?", (conversation_id,))
         for key, value in changes.items():
             column = "pinned" if key == "pinned" else "title"
             normalized = int(value) if column == "pinned" else value
@@ -59,6 +61,12 @@ def update_conversation(conversation_id: str, update: ConversationUpdate) -> dic
                 (normalized, conversation_id),
             )
         return get_conversation(connection, conversation_id)  # type: ignore[return-value]
+
+
+@router.post("/{conversation_id}/title")
+async def generate_title(conversation_id: str, payload: DefaultModelRequest, request: Request) -> dict:
+    """Generate a short sidebar title without replacing manually renamed chats."""
+    return {"title": await generate_conversation_title(request.app.state.http_client, conversation_id, payload.model_id)}
 
 
 @router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)

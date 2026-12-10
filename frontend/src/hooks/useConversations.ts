@@ -101,7 +101,7 @@ export function useConversations() {
       const existing = current.find((chat) => chat.id === id);
       const conversation: Conversation = {
         id,
-        title: existing?.title || message.content.slice(0, 60) || message.attachments[0]?.name || "New conversation",
+        title: existing?.title || (realAI ? "New chat" : "Neoum Demo Conversation"),
         updatedAt: Date.now(),
         pinned: existing?.pinned,
         messages: [...(existing?.messages || []), { ...message, role: "user" }],
@@ -147,7 +147,7 @@ export function useConversations() {
     setPendingIds((current) => [...current, id]);
     replyTimers.current.set(id, setTimeout(() => {
       runningReplies.current.set(id, { reply, startedAt: Date.now() });
-      setConversations((current) => current.map((chat) => chat.id === id ? { ...chat, updatedAt: Date.now(), messages: chat.messages.some((message) => message.id === replyId) ? chat.messages.map((message) => message.id === replyId ? reply : message) : [...chat.messages, reply] } : chat));
+      setConversations((current) => current.map((chat) => chat.id === id ? { ...chat, updatedAt: Date.now(), messages: chat.messages.some((item) => item.id === replyId) ? chat.messages.map((item) => item.id === replyId ? reply : item) : chat.messages.flatMap((item) => item.id === message.id ? [item, reply] : [item]) } : chat));
       setReplyStages((current) => ({ ...current, [id]: { messageId: replyId, phase: "revealing" } }));
       replyTimers.current.set(id, setTimeout(() => finishReply(id), window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : getReplyRevealDuration(reply.content) + 150));
     }, REPLY_THINKING_MS));
@@ -265,6 +265,13 @@ export function useConversations() {
   }
 
   function editMessage(conversationId: string, messageId: string, content: string, attachments: ChatAttachment[]) {
+    if (runningReplies.current.has(conversationId)) return;
+    const chat = conversations.find((item) => item.id === conversationId);
+    const index = chat?.messages.findIndex((message) => message.id === messageId) ?? -1;
+    const original = chat?.messages[index];
+    if (!chat || !original || original.role === "assistant" || (!content.trim() && !attachments.length)) return;
+    const previousReply = chat.messages.slice(index + 1).find((message) => message.role === "assistant");
+    const prompt = { ...original, content: content.trim(), attachments, model: original.model || previousReply?.model };
     const keptIds = new Set(attachments.map((file) => file.id));
     conversations.find((chat) => chat.id === conversationId)?.messages.find((message) => message.id === messageId)?.attachments.forEach((file) => {
       if (!keptIds.has(file.id)) releaseAttachmentFile(file.id);
@@ -272,7 +279,7 @@ export function useConversations() {
     setConversations((current) => current.map((chat) => chat.id === conversationId ? {
       ...chat,
       messages: chat.messages.flatMap((message, index, messages) => {
-        if (message.id === messageId) return [{ ...message, content: content.trim(), attachments }];
+        if (message.id === messageId) return [prompt];
         if (message.role === "assistant" && index > messages.findIndex((item) => item.id === messageId)) {
           const nextUser = messages.findIndex((item, nextIndex) => nextIndex > messages.findIndex((entry) => entry.id === messageId) && item.role === "user");
           if (nextUser === -1 || index < nextUser) return [];
@@ -281,11 +288,15 @@ export function useConversations() {
       }),
     } : chat));
     if (realAI) {
-      void aiApi.editMessage(conversationId, messageId, content.trim()).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Message could not be saved."));
+      startRemoteReply(conversationId, prompt, crypto.randomUUID(), messageId, async (signal) => {
+        await aiApi.editMessage(conversationId, messageId, prompt.content, signal);
+      });
+      return;
     }
+    startReply(conversationId, prompt);
   }
 
-  function startRemoteReply(conversationId: string, prompt: ChatMessage, assistantId: string, userMessageId: string) {
+  function startRemoteReply(conversationId: string, prompt: ChatMessage, assistantId: string, userMessageId: string, prepare?: (signal: AbortSignal) => Promise<void>) {
     const controller = new AbortController();
     const reply: ChatMessage = {
       id: assistantId,
@@ -307,7 +318,7 @@ export function useConversations() {
       ...chat,
       messages: chat.messages.some((message) => message.id === assistantId)
         ? chat.messages.map((message) => message.id === assistantId ? reply : message)
-        : [...chat.messages, reply],
+        : chat.messages.flatMap((message) => message.id === userMessageId ? [message, reply] : [message]),
     } : chat));
 
     void (async () => {
@@ -318,6 +329,8 @@ export function useConversations() {
         if (prompt.attachments.length > 0) {
           throw new Error("File attachments are not supported by the connected AI yet. Remove the attachments and send your message again.");
         }
+        await prepare?.(controller.signal);
+        controller.signal.throwIfAborted();
         const response = await aiApi.sendMessage(request, controller.signal);
         controller.signal.throwIfAborted();
         if (!response.ok) {
@@ -329,6 +342,17 @@ export function useConversations() {
         const decoder = new TextDecoder();
         let buffer = "";
         let failed = false;
+        let titleRequested = false;
+
+        const requestTitle = () => {
+          const originalChat = conversations.find((chat) => chat.id === conversationId);
+          const isPlaceholder = (title: string) => title === "New chat" || title === "New conversation";
+          if (titleRequested || failed || reply.stopped || !reply.content.trim() || (originalChat && !isPlaceholder(originalChat.title))) return;
+          titleRequested = true;
+          void aiApi.generateTitle(conversationId, request.modelId).then(({ title }) => {
+            setConversations((current) => current.map((chat) => chat.id === conversationId && isPlaceholder(chat.title) ? { ...chat, title } : chat));
+          }).catch(() => { /* Title generation must never interrupt a chat response. */ });
+        };
 
         const applyEvent = (event: ReturnType<typeof readSseEvent>) => {
           if (!event) return;
@@ -363,6 +387,8 @@ export function useConversations() {
             } : chat));
           } else if (event.type === "done") {
             if (event.stopped === true) reply.stopped = true;
+            // The answer is persisted before `done`; do not wait for transport EOF.
+            requestTitle();
           }
           if (typeof event.elapsedMs === "number" && Number.isFinite(event.elapsedMs) && event.elapsedMs >= 0) reply.elapsedMs = event.elapsedMs;
         };
@@ -382,6 +408,7 @@ export function useConversations() {
           updatedAt: Date.now(),
           messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
         } : chat));
+        requestTitle();
       } catch (cause) {
         if (controller.signal.aborted) return;
         reply.content = cause instanceof Error ? cause.message : "The AI provider request failed. Retry this response.";
