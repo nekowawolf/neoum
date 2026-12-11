@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FiEdit2, FiPlus, FiRefreshCw, FiServer, FiTrash2 } from "react-icons/fi";
+import { FiPlus, FiRefreshCw, FiServer, FiTrash2 } from "react-icons/fi";
+import { VscEdit } from "react-icons/vsc";
 import { toast } from "sonner";
 import NeoumLoading from "@/components/ui/neoumloading";
 import Dialog from "@/components/ui/dialog";
@@ -53,7 +54,7 @@ export default function RemoteConnectionsSettings({ demo = false }: { demo?: boo
     {remotes.loading && <p role="status" className="text-xs text-muted">Loading remote connections…</p>}
     {!remotes.loading && remotes.connections.length === 0 && <p className="py-3 text-center text-xs text-muted">No SSH servers connected.</p>}
     <ul aria-label="Saved SSH connections" className="grid grid-cols-2 gap-3 mobile:gap-2">{remotes.connections.map((remote) => <li key={remote.id} className="flex min-w-0 flex-col rounded-2xl border border-solid border-divider p-4 mobile:p-3">
-      <div className="flex flex-wrap items-center justify-between gap-1"><FiServer className="text-secondary" aria-hidden="true" /><div className="flex items-center gap-0.5"><button type="button" disabled={!!busy || !!form} onClick={() => { setForm(remote); setError(""); }} aria-label={`Edit ${remote.name}`} title="Edit connection" className={iconClass}><FiEdit2 aria-hidden="true" /></button><button type="button" disabled={!!busy || !!form} onClick={(event) => { deleteTrigger.current = event.currentTarget; setDeleteTarget(remote); setError(""); }} aria-label={`Delete ${remote.name}`} title="Delete connection" className={iconClass}><FiTrash2 aria-hidden="true" /></button></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-1"><FiServer className="text-secondary" aria-hidden="true" /><div className="flex items-center gap-0.5"><button type="button" disabled={!!busy || !!form} onClick={() => { setForm(remote); setError(""); }} aria-label={`Edit ${remote.name}`} title="Edit connection" className={iconClass}><VscEdit aria-hidden="true" /></button><button type="button" disabled={!!busy || !!form} onClick={(event) => { deleteTrigger.current = event.currentTarget; setDeleteTarget(remote); setError(""); }} aria-label={`Delete ${remote.name}`} title="Delete connection" className={iconClass}><FiTrash2 aria-hidden="true" /></button></div></div>
       <h4 className="mt-3 truncate text-sm font-medium" title={remote.name}>{remote.name}</h4><p className="mt-1 truncate text-[11px] text-muted" title={`${remote.host}:${remote.port}`}>{remote.host}:{remote.port}</p><p className="mt-1 text-[11px] leading-5 text-muted">{authLabels[remote.authMethod]}</p>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className={`text-[11px] ${remote.lastStatus === "failed" ? "danger-text" : "text-secondary"}`}>{remote.lastStatus === "verified" ? "Last check passed" : remote.lastStatus === "failed" ? "Last check failed" : "Not checked"}</span><button type="button" disabled={!!busy || !!form} onClick={() => void change(remote.id, () => remotes.test(remote.id), "SSH connection verified.")} aria-label={`Test ${remote.name}`} className={`${iconClass} !w-auto gap-1.5 !px-2 text-[11px]`}>{busy === remote.id ? <NeoumLoading size={16} label="Testing SSH connection" /> : <FiRefreshCw aria-hidden="true" />}Test</button></div>
       {remote.lastCheckedAt && <p className="mt-1 text-[10px] leading-5 text-muted">Checked {new Date(remote.lastCheckedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</p>}

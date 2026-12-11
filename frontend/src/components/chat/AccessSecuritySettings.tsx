@@ -45,14 +45,16 @@ export default function AccessSecuritySettings({ authEnabled, defaultPassword, o
 
   async function updateLockDuration(autoLockDays: 3 | 6 | 12) {
     if (savingDuration || !settings || autoLockDays === settings.autoLockDays) return;
+    const previousDays = settings.autoLockDays;
     setSavingDuration(true);
     setError("");
+    setSettings((current) => current ? { ...current, autoLockDays } : current);
     try {
       await aiApi.updateAutoLock(autoLockDays);
-      setSettings((current) => current ? { ...current, autoLockDays } : current);
       onAutoLockDaysChange?.(autoLockDays);
       toast.success(`Auto-lock updated to ${autoLockDays} days.`);
     } catch (cause) {
+      setSettings((current) => current ? { ...current, autoLockDays: previousDays } : current);
       setError(cause instanceof Error ? cause.message : "Auto-lock settings could not be saved.");
     } finally {
       setSavingDuration(false);
@@ -91,11 +93,11 @@ export default function AccessSecuritySettings({ authEnabled, defaultPassword, o
     <div>
       <h4 className="text-sm text-secondary">Auto-lock after</h4>
       <p className="mt-1.5 text-xs leading-5 text-muted">Lock after inactivity.</p>
-      <fieldset disabled={loading || savingDuration || !settings} className="mt-4 grid grid-cols-3 gap-2.5 disabled:opacity-50">
+      <fieldset disabled={loading || savingDuration || !settings} className={`mt-4 grid grid-cols-3 gap-2.5 ${loading || !settings ? "opacity-50" : ""}`}>
         <legend className="sr-only">Automatic lock duration</legend>
         {LOCK_DURATIONS.map((days) => <label key={days} className="relative cursor-pointer">
           <input type="radio" name="auto-lock-duration" value={days} checked={settings?.autoLockDays === days} onChange={() => void updateLockDuration(days)} className="peer sr-only" />
-          <span className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-solid border-divider px-2 text-[13px] text-secondary transition-colors peer-checked:border-accent peer-checked:bg-stack-chip peer-checked:text-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent mobile:text-xs">{days} days{savingDuration && settings?.autoLockDays !== days && <NeoumLoading size={16} label="Saving auto-lock duration" />}</span>
+          <span className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-solid border-divider px-2 text-[13px] text-secondary transition-colors peer-checked:border-accent peer-checked:bg-stack-chip peer-checked:text-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent mobile:text-xs">{days} days</span>
         </label>)}
       </fieldset>
       {!authEnabled && <p className="mt-3 text-xs leading-5 text-muted">Sign-in and auto-lock are off in local mode.</p>}
@@ -105,7 +107,7 @@ export default function AccessSecuritySettings({ authEnabled, defaultPassword, o
     <form onSubmit={(event) => void updatePassword(event)} className="space-y-4 border-t border-solid border-divider pt-5">
       <div>
         <h4 className="text-sm text-secondary">Change password</h4>
-        {(settings ? !settings.passwordChanged : defaultPassword) && <p className="mt-2 text-xs leading-5 text-muted">The default password on first launch is <span className="font-medium text-secondary">1212</span>. Change it before hosting publicly.</p>}
+        {(!backendEnabled || (settings ? !settings.passwordChanged : defaultPassword)) && <p className="mt-2 text-xs leading-5 text-muted">The default password on first launch is <span className="font-medium text-secondary">1212</span>. Change it before hosting publicly.</p>}
       </div>
       <label className="block text-xs text-secondary">Current password<input required disabled={!settings || savingPassword} type="password" autoComplete="current-password" minLength={1} maxLength={256} value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} placeholder="Enter your current password" className={INPUT_CLASS} /></label>
       <label className="block text-xs text-secondary">New password<input required type="password" autoComplete="new-password" minLength={4} maxLength={256} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="At least 4 characters" className={INPUT_CLASS} /></label>

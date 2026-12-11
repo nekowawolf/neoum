@@ -17,9 +17,9 @@ interface Props {
 const inputClass = "mt-2 block min-h-11 w-full min-w-0 rounded-xl border border-solid border-divider bg-background px-3 text-sm text-primary placeholder:text-muted";
 const actionClass = "chat-action-button min-h-10 rounded-full border border-solid border-divider px-4 py-2 text-sm enabled:hover:bg-hover disabled:opacity-40";
 const methods: { id: SSHAuthMethod; label: string; description: string }[] = [
+  { id: "password", label: "Password", description: "Use your SSH account password. Interactive MFA is not supported." },
   { id: "key", label: "Private key", description: "Use the private key matching the public key registered on your server." },
   { id: "agent", label: "Backend keys / SSH agent", description: "Use SSH keys from the backend machine, not your browser." },
-  { id: "password", label: "Password", description: "Use your SSH account password. Interactive MFA is not supported." },
   { id: "none", label: "Username token / no credentials", description: "Enter the service token as your username. No key or password required." },
 ];
 
@@ -28,7 +28,7 @@ export default function RemoteConnectionForm({ demo, connection, onSave, onClose
   const [host, setHost] = useState(connection?.host ?? "");
   const [port, setPort] = useState(String(connection?.port ?? 22));
   const [username, setUsername] = useState(connection?.username ?? "");
-  const [authMethod, setAuthMethod] = useState<SSHAuthMethod>(connection?.authMethod ?? "key");
+  const [authMethod, setAuthMethod] = useState<SSHAuthMethod>(connection?.authMethod ?? "password");
   const [privateKey, setPrivateKey] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const [password, setPassword] = useState("");
@@ -77,8 +77,8 @@ export default function RemoteConnectionForm({ demo, connection, onSave, onClose
     <div className="flex items-center justify-between gap-3"><h4 className="text-sm text-secondary">{connection ? "Edit connection" : "New SSH connection"}</h4><button type="button" disabled={saving} onClick={onClose} aria-label="Close connection form" className="inline-flex size-8 items-center justify-center rounded-full hover:bg-hover disabled:opacity-40"><FiX aria-hidden="true" /></button></div>
     <fieldset disabled={saving} className="min-w-0 space-y-4">
       <label className="block text-xs text-secondary">Name<input autoFocus required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="My development VM" className={inputClass} /></label>
-      <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-3"><label className="block text-xs text-secondary">Host / IP address<input required maxLength={253} value={host} onChange={(event) => { setHost(event.target.value); invalidateHost(); }} placeholder="ssh.box.simular.ai" autoCapitalize="none" spellCheck={false} className={inputClass} /></label><label className="block text-xs text-secondary">Port<input required type="number" min={1} max={65535} value={port} onChange={(event) => { setPort(event.target.value); invalidateHost(); }} className={inputClass} /></label></div>
-      <label className="block text-xs text-secondary">Username / token<input required type={authMethod === "none" ? "password" : "text"} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={256} value={username} onChange={(event) => setUsername(event.target.value)} placeholder={authMethod === "none" ? "Username token from your VM service" : "main"} className={inputClass} /></label>
+      <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-3"><label className="block text-xs text-secondary">Host / IP address<input required maxLength={253} value={host} onChange={(event) => { setHost(event.target.value); invalidateHost(); }} placeholder="ssh.example.com or 192.0.2.10" autoCapitalize="none" spellCheck={false} className={inputClass} /></label><label className="block text-xs text-secondary">Port<input required type="number" min={1} max={65535} value={port} onChange={(event) => { setPort(event.target.value); invalidateHost(); }} className={inputClass} /></label></div>
+      <label className="block text-xs text-secondary">Username / token<input required type={authMethod === "none" ? "password" : "text"} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={256} value={username} onChange={(event) => setUsername(event.target.value)} placeholder={authMethod === "none" ? "Username token from your VM service" : "ubuntu"} className={inputClass} /></label>
       <div><p className="text-xs text-secondary">Authentication</p><Dropdown label="Choose SSH authentication" align="left" className="mt-2" panelClassName="w-[min(300px,calc(100vw-64px))]" trigger={() => <span className="inline-flex min-h-10 items-center gap-3 rounded-full border border-solid border-divider px-4 text-sm">{method.label}<FiChevronDown aria-hidden="true" /></span>}>
         {(close) => <>{methods.map((item) => <button key={item.id} type="button" aria-pressed={authMethod === item.id} className="dropdown-option flex min-h-11 w-full items-center justify-between gap-3 rounded-[13px] p-3 text-left text-sm text-primary enabled:hover:bg-hover aria-pressed:bg-stack-chip" onClick={() => { setAuthMethod(item.id); setPrivateKey(""); setPassphrase(""); setPassword(""); close(); }}>{item.label}{authMethod === item.id && <FiCheck aria-hidden="true" />}</button>)}</>}
       </Dropdown><p className="mt-2 text-xs leading-5 text-muted">{method.description}</p></div>
