@@ -13,6 +13,7 @@ import type { ChatAttachment, ChatMessage } from "@/types/chat";
 import ChatReplyText from "@/components/chat/ChatReplyText";
 import ChatReasoning from "@/components/chat/ChatReasoning";
 import ChatPermissionCard from "@/components/chat/ChatPermissionCard";
+import ChatSecureInputCard from "@/components/chat/ChatSecureInputCard";
 import { isRealAIEnabled } from "@/lib/ai-api";
 import { effortLabel } from "@/lib/ai-options";
 import { isImageAttachment } from "@/utils/attachments";
@@ -60,6 +61,7 @@ export default function ChatMessageItem({ message, animateEntrance = true, reply
           <ChatMessageEditor message={message} otherAttachmentCount={otherAttachmentCount} onSave={(content, attachments) => { onEdit(content, attachments); closeEditor(); }} onCancel={closeEditor} />
         ) : message.content && (isAssistant ? message.error ? <p role="alert" className="text-sm leading-7 whitespace-pre-wrap text-secondary [overflow-wrap:anywhere]">{message.content}</p> : <ChatReplyText content={message.content} revealing={isDemo && replyPhase === "revealing"} streaming={Boolean(replyPhase) && !isDemo} /> : <p className="text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] sm:text-base">{message.content}</p>)}
         {isAssistant && message.permissions?.map(permission => <ChatPermissionCard key={permission.id} permission={permission} />)}
+        {isAssistant && message.secureInputs?.map(request => <ChatSecureInputCard key={request.id} request={request} />)}
         {isAssistant && message.stopped && <p className="mt-3 text-sm text-secondary" role="status">You stopped this response.</p>}
         {isAssistant && attachments}
         {isAssistant && message.model && !replyPhase && <p className="text-muted mt-3 text-xs">{CHAT_MODELS.find((model) => model.id === message.model)?.name || message.model.split(":").slice(1).join(":") || message.model}{message.thinking ? ` · ${isDemo ? THINKING_OPTIONS.find((option) => option.value === message.thinking)?.label || message.thinking : effortLabel(message.thinking)} effort` : ""}</p>}

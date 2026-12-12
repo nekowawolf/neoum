@@ -130,6 +130,33 @@ def initialize_database() -> None:
             CREATE INDEX IF NOT EXISTS library_by_conversation ON library_items(conversation_id);
             CREATE UNIQUE INDEX IF NOT EXISTS library_unique_links
                 ON library_items(conversation_id, url) WHERE kind = 'link';
+            CREATE TABLE IF NOT EXISTS secure_store_items (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                credential_type TEXT NOT NULL CHECK (credential_type IN ('api_key', 'basic_auth', 'header')),
+                allowed_hosts TEXT NOT NULL,
+                encrypted_secret TEXT NOT NULL,
+                header_name TEXT NOT NULL DEFAULT '',
+                header_prefix TEXT NOT NULL DEFAULT '',
+                active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS secure_store_by_name ON secure_store_items(name COLLATE NOCASE);
+            CREATE TABLE IF NOT EXISTS secure_input_requests (
+                id TEXT PRIMARY KEY,
+                message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+                item_id TEXT REFERENCES secure_store_items(id) ON DELETE SET NULL,
+                name TEXT NOT NULL,
+                url TEXT NOT NULL,
+                host TEXT NOT NULL,
+                mode TEXT NOT NULL,
+                username TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'pending',
+                expires_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS secure_inputs_by_message ON secure_input_requests(message_id);
             CREATE TRIGGER IF NOT EXISTS library_assistant_files
             AFTER INSERT ON attachments WHEN NEW.message_id IS NOT NULL
             BEGIN
@@ -221,6 +248,15 @@ def row_to_conversation(connection: sqlite3.Connection, row: sqlite3.Row) -> dic
                     )
                 ],
                 "model": message["model_id"],
+                "secureInputs": [
+                    {"id": item["id"], "name": item["name"], "url": item["url"],
+                     "host": item["host"], "mode": item["mode"], "username": item["username"],
+                     "needsSecret": item["item_id"] is None, "status": item["status"],
+                     "expiresAt": item["expires_at"]}
+                    for item in connection.execute(
+                        "SELECT * FROM secure_input_requests WHERE message_id = ? ORDER BY rowid", (message["id"],),
+                    )
+                ],
                 "permissions": [
                     {"id": item["id"], "connectionId": item["connection_id"],
                      "connectionName": item["connection_name"], "command": item["command"],

@@ -132,6 +132,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
         # Regeneration replaces previous assistant files as well as its text.
         connection.execute("DELETE FROM attachments WHERE message_id = ?", (assistant_message_id,))
         connection.execute("DELETE FROM permission_requests WHERE message_id = ?", (assistant_message_id,))
+        connection.execute("DELETE FROM secure_input_requests WHERE message_id = ?", (assistant_message_id,))
         history_rows = connection.execute(
             """SELECT id, role, content FROM messages WHERE conversation_id = ? AND id != ?
                AND position < ?
@@ -210,7 +211,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
             elif event_type == "delta":
                 response_text += event["text"]
                 yield _event("delta", **event)
-            elif event_type == "permission_request":
+            elif event_type in {"permission_request", "secure_input_request"}:
                 # Preserve the answer leading up to a pause for history/reload.
                 _update_assistant(assistant_message_id, response_text, "complete", reasoning_text)
                 yield _event(event_type, **event)
@@ -240,6 +241,10 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
         with database() as connection:
             connection.execute(
                 "UPDATE permission_requests SET status = 'cancelled' WHERE message_id = ? AND status = 'pending'",
+                (assistant_message_id,),
+            )
+            connection.execute(
+                "UPDATE secure_input_requests SET status = 'cancelled' WHERE message_id = ? AND status = 'pending'",
                 (assistant_message_id,),
             )
 

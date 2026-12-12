@@ -23,6 +23,7 @@ from app.routers import (
     permissions,
     providers,
     remotes,
+    secure_store,
 )
 
 
@@ -33,6 +34,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     with database() as connection:
         # A restarted process cannot resume an old tool coroutine. Fail closed.
         connection.execute("UPDATE permission_requests SET status = 'cancelled' WHERE status = 'pending'")
+        connection.execute("UPDATE secure_input_requests SET status = 'cancelled' WHERE status = 'pending'")
     app.state.http_client = httpx.AsyncClient(
         follow_redirects=False,
         limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
@@ -54,6 +56,7 @@ app.include_router(remotes.router)
 app.include_router(attachments.router)
 app.include_router(permissions.router)
 app.include_router(library.router)
+app.include_router(secure_store.router)
 
 
 @app.middleware("http")

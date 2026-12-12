@@ -27,6 +27,14 @@ from app.services.permissions import (
     wait_for_permission,
 )
 from app.services.remote_tools import TOOLS, AgentRemoteCommand, execute_tool
+from app.services.secure_inputs import (
+    SecureAccess,
+    apply_input,
+    cancel_input,
+    prepare_input,
+    wait_for_input,
+)
+from app.services.secure_store import execute_secure_request, secure_store_tools
 
 MAX_TOOL_ROUNDS = 8
 MAX_TOOL_CALLS = 12
@@ -43,7 +51,7 @@ def _text(value: object) -> str:
 async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: dict, timeout: httpx.Timeout, tools_enabled: bool, message_id: str | None = None, permission_mode: str = "ask") -> AsyncIterator[dict]:
     """Accumulate streamed function arguments, execute them, then resume model output."""
     total_calls = 0
-    available_tools = ([FILE_TOOL, *LIBRARY_TOOLS] if message_id else []) + (TOOLS if tools_enabled else [])
+    available_tools = ([FILE_TOOL, *LIBRARY_TOOLS, *secure_store_tools()] if message_id else []) + (TOOLS if tools_enabled else [])
     for round_index in range(MAX_TOOL_ROUNDS + 1):
         outgoing = dict(body)
         if available_tools:
@@ -152,6 +160,35 @@ async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: 
                     result = {"error": "The Library action could not be completed. Do not claim it was saved or downloaded."}
                 else:
                     yield {"type": "library_updated"}
+            elif function["name"] == "secure_store_access" and message_id:
+                try:
+                    request = SecureAccess.model_validate_json(function["arguments"])
+                    private_input = prepare_input(message_id, request)
+                    if private_input:
+                        request_id = private_input["id"]
+                        waiter = None
+                        try:
+                            yield {"type": "secure_input_request", "secureInput": private_input}
+                            waiter = asyncio.create_task(wait_for_input(request_id))
+                            while not waiter.done():
+                                await asyncio.wait({waiter}, timeout=10)
+                                if not waiter.done():
+                                    yield {"type": "heartbeat"}
+                            decision = await waiter
+                        finally:
+                            if waiter is not None and not waiter.done():
+                                waiter.cancel()
+                                await asyncio.gather(waiter, return_exceptions=True)
+                            cancel_input(request_id)
+                        yield {"type": "secure_input_result", "secureInput": decision}
+                        if decision["status"] != "saved":
+                            yield {"type": "delta", "text": "\n\nPrivate input was cancelled or expired. No credentials were sent."}
+                            yield {"type": "finish", "finished": True}
+                            return
+                        apply_input(request_id, request)
+                    result = await execute_secure_request(request.item_id, request.url, request.mode, request.username, request.read_url)
+                except ValueError:
+                    result = {"error": "Invalid Secure Store request. Use an enabled item, a public HTTPS URL, and a same-host data URL. Request a private input card if the secret is missing."}
             elif tools_enabled and len(function["arguments"]) <= 65536:
                 if function["name"] == "run_remote_command" and (permission_mode != "full_access" or get_permission_mode() != "full_access"):
                     try:

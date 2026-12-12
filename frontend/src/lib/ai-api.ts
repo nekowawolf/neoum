@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChatAttachment, ChatPermission, Conversation } from "@/types/chat";
+import type { ChatAttachment, ChatPermission, ChatSecureInput, Conversation } from "@/types/chat";
 import type { ChatLibrary, LibraryChat } from "@/types/library";
 import { getAttachmentFile } from "@/utils/attachmentFiles";
 
@@ -43,6 +43,18 @@ export interface RemoteConnection {
   lastCheckedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface SecureStoreItem {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SecureStoreInput {
+  name: string;
+  secret: string;
 }
 
 export interface AIModel {
@@ -109,6 +121,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const aiApi = {
+  listSecureStore: () => request<SecureStoreItem[]>("/api/secure-store"),
+  getSecureInput: (id: string) => request<ChatSecureInput>(`/api/secure-store/inputs/${encodeURIComponent(id)}`),
+  answerSecureInput: (id: string, input: { secret?: string; username?: string; cancel?: boolean }) => request<ChatSecureInput>(`/api/secure-store/inputs/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify(input) }),
+  addSecureStoreItem: (input: SecureStoreInput) => request<SecureStoreItem>("/api/secure-store", { method: "POST", body: JSON.stringify(input) }),
+  updateSecureStoreItem: (id: string, input: { name: string; secret?: string }) => request<SecureStoreItem>(`/api/secure-store/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
+  deleteSecureStoreItem: (id: string) => request<void>(`/api/secure-store/${encodeURIComponent(id)}`, { method: "DELETE" }),
   listLibrary: (signal?: AbortSignal) => request<LibraryChat[]>("/api/library", { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : undefined }),
   getChatLibrary: (id: string, signal?: AbortSignal) => request<ChatLibrary>(`/api/library/${encodeURIComponent(id)}`, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : undefined }),
   removeLibraryItem: (chatId: string, itemId: string) => request<void>(`/api/library/${encodeURIComponent(chatId)}/items/${encodeURIComponent(itemId)}`, { method: "DELETE" }),

@@ -19,12 +19,25 @@ export interface ChatPermission {
   expiresAt: number;
 }
 
+export interface ChatSecureInput {
+  id: string;
+  name: string;
+  url: string;
+  host: string;
+  mode: "bearer" | "basic" | "form";
+  username: string;
+  needsSecret: boolean;
+  status: "pending" | "saved" | "cancelled" | "expired";
+  expiresAt: number;
+}
+
 export interface ChatMessage {
   id: string;
   role?: "user" | "assistant";
   content: string;
   attachments: ChatAttachment[];
   permissions?: ChatPermission[];
+  secureInputs?: ChatSecureInput[];
   model?: string;
   thinking?: ThinkingLevel;
   reasoning?: string;

@@ -6,7 +6,7 @@ import { normalizeThinking } from "@/constants/models";
 import { isStoredImagePreview } from "@/utils/attachments";
 import { releaseAttachmentFile } from "@/utils/attachmentFiles";
 import { getReplyRevealDuration, REPLY_THINKING_MS } from "@/utils/replay";
-import type { ChatAttachment, ChatMessage, ChatPermission, Conversation } from "@/types/chat";
+import type { ChatAttachment, ChatMessage, ChatPermission, ChatSecureInput, Conversation } from "@/types/chat";
 import { aiApi, isRealAIEnabled, readSseEvent } from "@/lib/ai-api";
 import { useReloadState } from "@/hooks/useReloadState";
 
@@ -369,7 +369,14 @@ export function useConversations() {
 
         const applyEvent = (event: ReturnType<typeof readSseEvent>) => {
           if (!event) return;
-          if ((event.type === "permission_request" || event.type === "permission_result") && event.permission && typeof event.permission === "object") {
+          if ((event.type === "secure_input_request" || event.type === "secure_input_result") && event.secureInput && typeof event.secureInput === "object") {
+            const input = event.secureInput as ChatSecureInput;
+            if (typeof input.id !== "string" || typeof input.name !== "string" || typeof input.host !== "string" || typeof input.url !== "string" || typeof input.username !== "string" || typeof input.needsSecret !== "boolean" || !["bearer", "basic", "form"].includes(input.mode) || !["pending", "saved", "cancelled", "expired"].includes(input.status) || !Number.isFinite(input.expiresAt)) return;
+            reply.secureInputs = [...(reply.secureInputs ?? []).filter(item => item.id !== input.id), input];
+            setConversations(current => current.map(chat => chat.id === conversationId ? { ...chat, messages: chat.messages.map(message => message.id === assistantId ? { ...reply } : message) } : chat));
+            setReplyStages(current => ({ ...current, [conversationId]: { messageId: assistantId, phase: "revealing" } }));
+            if (input.status === "saved") window.dispatchEvent(new Event("neoum:secure-store-updated"));
+          } else if ((event.type === "permission_request" || event.type === "permission_result") && event.permission && typeof event.permission === "object") {
             const permission = event.permission as ChatPermission;
             if (typeof permission.id !== "string" || typeof permission.command !== "string" || typeof permission.connectionName !== "string" || typeof permission.reason !== "string" || !Number.isFinite(permission.expiresAt) || !["pending", "approved", "rejected", "expired", "cancelled"].includes(permission.status)) return;
             reply.permissions = [...(reply.permissions ?? []).filter(item => item.id !== permission.id), permission];
@@ -405,7 +412,7 @@ export function useConversations() {
             } : chat));
             runningReplies.current.set(conversationId, { reply, startedAt: reply.startedAt });
           } else if (event.type === "tool" && event.status === "running" && typeof event.name === "string") {
-            const toolLabels: Record<string, string> = { create_file: "Creating a file", save_library_link: "Saving a source to Library", download_library_file: "Downloading a source to Library", list_library_items: "Checking Library", create_remote_file: "Creating a new remote file", list_remote_connections: "Listing SSH connections", test_remote_connection: "Testing SSH connectivity", run_remote_command: "Running a remote SSH command" };
+            const toolLabels: Record<string, string> = { secure_store_access: "Accessing a service securely", create_file: "Creating a file", save_library_link: "Saving a source to Library", download_library_file: "Downloading a source to Library", list_library_items: "Checking Library", create_remote_file: "Creating a new remote file", list_remote_connections: "Listing SSH connections", test_remote_connection: "Testing SSH connectivity", run_remote_command: "Running a remote SSH command" };
             reply.reasoning = `${reply.reasoning || ""}\n\n${toolLabels[event.name] || "Using a remote tool"}…\n\n`;
             setConversations((current) => current.map((chat) => chat.id === conversationId ? {
               ...chat,
