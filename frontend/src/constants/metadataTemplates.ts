@@ -15,7 +15,7 @@ export function neoumMetadata(title: string, description: string, path: string):
       siteName: "Neoum",
       locale: "en_US",
       type: "website",
-      images: [{ url: OG_IMAGE, alt: "Neoum — Your AI Workspace" }],
+      images: [{ url: OG_IMAGE, width: 4800, height: 2520, alt: "Neoum" }],
     },
     twitter: { card: "summary_large_image", title: pageTitle, description, images: [OG_IMAGE] },
   };
