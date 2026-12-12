@@ -1,6 +1,7 @@
 "use client";
 
 import type { ChatAttachment, ChatPermission, Conversation } from "@/types/chat";
+import type { ChatLibrary, LibraryChat } from "@/types/library";
 import { getAttachmentFile } from "@/utils/attachmentFiles";
 
 export interface AIProvider {
@@ -108,6 +109,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const aiApi = {
+  listLibrary: (signal?: AbortSignal) => request<LibraryChat[]>("/api/library", { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : undefined }),
+  getChatLibrary: (id: string, signal?: AbortSignal) => request<ChatLibrary>(`/api/library/${encodeURIComponent(id)}`, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : undefined }),
+  removeLibraryItem: (chatId: string, itemId: string) => request<void>(`/api/library/${encodeURIComponent(chatId)}/items/${encodeURIComponent(itemId)}`, { method: "DELETE" }),
   getPermissionSettings: () => request<{ mode: "ask" | "full_access" }>("/api/permissions/settings"),
   updatePermissionSettings: (mode: "ask" | "full_access") => request<{ mode: "ask" | "full_access" }>("/api/permissions/settings", { method: "PATCH", body: JSON.stringify({ mode }) }),
   getPermission: (id: string) => request<ChatPermission>(`/api/permissions/${encodeURIComponent(id)}`),

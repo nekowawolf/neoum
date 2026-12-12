@@ -11,6 +11,14 @@ from starlette.concurrency import run_in_threadpool
 from app.database import database
 from app.services.document_fonts import DocumentFontError
 from app.services.generated_files import FILE_TOOL, FileRequest, store_generated_file
+from app.services.library import (
+    LIBRARY_TOOLS,
+    LibraryDownloadRequest,
+    LibraryLinkRequest,
+    download_library_file,
+    list_message_library,
+    save_library_link,
+)
 from app.services.permissions import (
     cancel_permission,
     create_permission,
@@ -35,7 +43,7 @@ def _text(value: object) -> str:
 async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: dict, timeout: httpx.Timeout, tools_enabled: bool, message_id: str | None = None, permission_mode: str = "ask") -> AsyncIterator[dict]:
     """Accumulate streamed function arguments, execute them, then resume model output."""
     total_calls = 0
-    available_tools = ([FILE_TOOL] if message_id else []) + (TOOLS if tools_enabled else [])
+    available_tools = ([FILE_TOOL, *LIBRARY_TOOLS] if message_id else []) + (TOOLS if tools_enabled else [])
     for round_index in range(MAX_TOOL_ROUNDS + 1):
         outgoing = dict(body)
         if available_tools:
@@ -50,7 +58,7 @@ async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: 
                 error_body = (await upstream.aread()).decode("utf-8", errors="replace").lower()
                 if any(term in error_body for term in ("tool", "function calling", "function_call")):
                     fallback = {**body, "messages": [*body["messages"], {"role": "system", "content": (
-                        "This provider rejected file/function tools. Tools are unavailable for this reply. "
+                        "This provider rejected file/function tools. Tools and Library actions are unavailable for this reply. "
                         "Answer ordinary questions normally. If a downloadable document is requested, "
                         "explain that a tool-capable model is required; never invent a file or download URL."
                     )}]}
@@ -124,6 +132,26 @@ async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: 
                 else:
                     result = {"attachment": attachment, "message": "File created. Its attachment card is already visible. For a file-only request, finish without additional text. Do not repeat the filename, contents, success announcement, preview/download instructions or links. Only add text if the user also requested an explanation."}
                     yield {"type": "attachment", "attachment": attachment}
+            elif function["name"] in {"save_library_link", "download_library_file", "list_library_items"} and message_id:
+                try:
+                    if function["name"] == "download_library_file":
+                        download_request = LibraryDownloadRequest.model_validate_json(function["arguments"])
+                        result = await download_library_file(download_request, message_id)
+                        if result.get("attachment"):
+                            yield {"type": "attachment", "attachment": result["attachment"]}
+                    elif function["name"] == "save_library_link":
+                        link_request = LibraryLinkRequest.model_validate_json(function["arguments"])
+                        result = await run_in_threadpool(save_library_link, link_request, message_id)
+                    else:
+                        if json.loads(function["arguments"]) != {}:
+                            raise ValueError("This tool takes no arguments.")
+                        result = await run_in_threadpool(list_message_library, message_id)
+                except ValueError:
+                    result = {"error": "Invalid Library request or chat limit reached. Use a real public HTTP(S) URL without credentials, a non-empty title, and a supported plain filename for downloads. Maximum 200 links and 20 files per chat. The chat must still exist."}
+                except Exception:  # noqa: BLE001 -- Keep storage and network internals private.
+                    result = {"error": "The Library action could not be completed. Do not claim it was saved or downloaded."}
+                else:
+                    yield {"type": "library_updated"}
             elif tools_enabled and len(function["arguments"]) <= 65536:
                 if function["name"] == "run_remote_command" and (permission_mode != "full_access" or get_permission_mode() != "full_access"):
                     try:

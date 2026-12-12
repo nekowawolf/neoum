@@ -116,6 +116,27 @@ def initialize_database() -> None:
                 created_at TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS attachments_by_message ON attachments(message_id);
+            CREATE TABLE IF NOT EXISTS library_items (
+                id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL CHECK (kind IN ('file', 'link')),
+                attachment_id TEXT UNIQUE REFERENCES attachments(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                url TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                CHECK ((kind = 'file' AND attachment_id IS NOT NULL) OR
+                       (kind = 'link' AND attachment_id IS NULL AND url != ''))
+            );
+            CREATE INDEX IF NOT EXISTS library_by_conversation ON library_items(conversation_id);
+            CREATE UNIQUE INDEX IF NOT EXISTS library_unique_links
+                ON library_items(conversation_id, url) WHERE kind = 'link';
+            CREATE TRIGGER IF NOT EXISTS library_assistant_files
+            AFTER INSERT ON attachments WHEN NEW.message_id IS NOT NULL
+            BEGIN
+                INSERT INTO library_items (id, conversation_id, kind, attachment_id, title, url, created_at)
+                SELECT 'file-' || NEW.id, conversation_id, 'file', NEW.id, NEW.name, '', NEW.created_at
+                FROM messages WHERE id = NEW.message_id AND role = 'assistant';
+            END;
             CREATE TABLE IF NOT EXISTS permission_requests (
                 id TEXT PRIMARY KEY,
                 message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
@@ -146,6 +167,14 @@ def initialize_database() -> None:
         if "title_state" not in conversation_columns:
             # Existing titles may be user-written; never replace them automatically.
             connection.execute("ALTER TABLE conversations ADD COLUMN title_state TEXT NOT NULL DEFAULT 'manual'")
+        if not connection.execute("SELECT 1 FROM settings WHERE key = 'library_initialized'").fetchone():
+            connection.execute(
+                """INSERT OR IGNORE INTO library_items
+                   (id, conversation_id, kind, attachment_id, title, url, created_at)
+                   SELECT 'file-' || a.id, m.conversation_id, 'file', a.id, a.name, '', a.created_at
+                   FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.role = 'assistant'"""
+            )
+            connection.execute("INSERT INTO settings (key, value) VALUES ('library_initialized', '1')")
         connection.execute(
             "UPDATE conversations SET title = 'New chat' WHERE title_state = 'pending' AND title = 'New conversation'"
         )

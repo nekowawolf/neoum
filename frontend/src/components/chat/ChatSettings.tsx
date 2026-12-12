@@ -16,11 +16,14 @@ import { isRealAIEnabled } from "@/lib/ai-api";
 import type { AIProvider } from "@/lib/ai-api";
 import AccessSecuritySettings from "@/components/chat/AccessSecuritySettings";
 import PermissionSettings from "@/components/chat/PermissionSettings";
+import LibrarySettings from "@/components/chat/LibrarySettings";
+import type { Conversation } from "@/types/chat";
 
 interface ChatSettingsProps {
   onClose: () => void;
   onDeleteAll: () => void;
   hasChats: boolean;
+  conversations: Conversation[];
   providers: AIProvider[];
   providersLoading: boolean;
   providersError: string;
@@ -55,7 +58,7 @@ const SETTINGS_SECTIONS = [
   { id: "about", label: "About", icon: FiInfo },
 ] as const;
 
-export default function ChatSettings({ onClose, onDeleteAll, hasChats, providers, providersLoading, providersError, onAddProvider, onDeleteProvider, onToggleProvider, onDefaultProvider, authEnabled = false, defaultPassword = false, onAutoLockDaysChange, onPasswordChanged, onLogout, loggingOut = false }: ChatSettingsProps) {
+export default function ChatSettings({ onClose, onDeleteAll, hasChats, conversations, providers, providersLoading, providersError, onAddProvider, onDeleteProvider, onToggleProvider, onDefaultProvider, authEnabled = false, defaultPassword = false, onAutoLockDaysChange, onPasswordChanged, onLogout, loggingOut = false }: ChatSettingsProps) {
   const { theme, setTheme } = useTheme();
   const realAI = isRealAIEnabled();
   const [section, setSection] = useState<(typeof SETTINGS_SECTIONS)[number]["id"]>("appearance");
@@ -143,7 +146,8 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats, providers
           {visitedSections.has("remote-connections") && <div hidden={section !== "remote-connections"}><RemoteConnectionsSettings demo={!realAI} /></div>}
           {visitedSections.has("permission") && <div hidden={section !== "permission"}><PermissionSettings /></div>}
           {visitedSections.has("access-security") && <div hidden={section !== "access-security"}><AccessSecuritySettings authEnabled={authEnabled} defaultPassword={defaultPassword} onAutoLockDaysChange={onAutoLockDaysChange} onPasswordChanged={onPasswordChanged} onLogout={onLogout} loggingOut={loggingOut} /></div>}
-          {section !== "appearance" && section !== "data" && section !== "about" && section !== "ai-providers" && section !== "remote-connections" && section !== "access-security" && section !== "permission" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
+          {visitedSections.has("library") && <div hidden={section !== "library"}><LibrarySettings demo={!realAI} active={section === "library"} conversations={conversations} /></div>}
+          {section !== "appearance" && section !== "data" && section !== "about" && section !== "ai-providers" && section !== "remote-connections" && section !== "access-security" && section !== "permission" && section !== "library" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
             <SectionIcon aria-hidden="true" className="text-secondary text-3xl" />
             <h3 className="text-base font-medium">{activeSection.label}</h3>
             <p className="text-secondary text-sm">Coming soon</p>

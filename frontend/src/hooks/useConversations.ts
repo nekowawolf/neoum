@@ -384,6 +384,9 @@ export function useConversations() {
               ...chat, messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
             } : chat));
             setReplyStages((current) => ({ ...current, [conversationId]: { messageId: assistantId, phase: "revealing" } }));
+            window.dispatchEvent(new Event("neoum:library-updated"));
+          } else if (event.type === "library_updated") {
+            window.dispatchEvent(new Event("neoum:library-updated"));
           } else if (event.type === "replace" && typeof event.text === "string") {
             reply.content = event.text;
             setConversations((current) => current.map((chat) => chat.id === conversationId ? {
@@ -402,7 +405,7 @@ export function useConversations() {
             } : chat));
             runningReplies.current.set(conversationId, { reply, startedAt: reply.startedAt });
           } else if (event.type === "tool" && event.status === "running" && typeof event.name === "string") {
-            const toolLabels: Record<string, string> = { create_file: "Creating a file", create_remote_file: "Creating a new remote file", list_remote_connections: "Listing SSH connections", test_remote_connection: "Testing SSH connectivity", run_remote_command: "Running a remote SSH command" };
+            const toolLabels: Record<string, string> = { create_file: "Creating a file", save_library_link: "Saving a source to Library", download_library_file: "Downloading a source to Library", list_library_items: "Checking Library", create_remote_file: "Creating a new remote file", list_remote_connections: "Listing SSH connections", test_remote_connection: "Testing SSH connectivity", run_remote_command: "Running a remote SSH command" };
             reply.reasoning = `${reply.reasoning || ""}\n\n${toolLabels[event.name] || "Using a remote tool"}…\n\n`;
             setConversations((current) => current.map((chat) => chat.id === conversationId ? {
               ...chat,
@@ -419,6 +422,7 @@ export function useConversations() {
               messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
             } : chat));
           } else if (event.type === "done") {
+            window.dispatchEvent(new Event("neoum:library-updated"));
             if (event.stopped === true) reply.stopped = true;
             // The answer is persisted before `done`; do not wait for transport EOF.
             requestTitle();
