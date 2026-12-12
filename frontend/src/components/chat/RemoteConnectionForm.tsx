@@ -47,7 +47,7 @@ export default function RemoteConnectionForm({ demo, connection, onSave, onClose
   }
 
   async function inspect() {
-    if (demo) { toast.info("Run Neoum locally with its backend to connect an SSH server."); return; }
+    if (demo) { toast.info("Not available in the demo. Run Neoum locally to check an SSH server's host key."); return; }
     if (checking || saving) return;
     const current = ++version.current;
     setChecking(true); setError(""); setTrusted(false);
@@ -61,7 +61,7 @@ export default function RemoteConnectionForm({ demo, connection, onSave, onClose
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (demo) { toast.info("Run Neoum locally with its backend to connect an SSH server."); return; }
+    if (demo) { toast.info("Not available in the demo. Run Neoum locally to connect an SSH server."); return; }
     if (saving || checking || !identity || !trusted) return;
     setSaving(true); setError("");
     try {
@@ -73,7 +73,7 @@ export default function RemoteConnectionForm({ demo, connection, onSave, onClose
     } finally { setSaving(false); }
   }
 
-  return <form id="remote-connection-form" onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border border-solid border-divider p-4 mobile:p-3">
+  return <form id="remote-connection-form" noValidate={demo} onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border border-solid border-divider p-4 mobile:p-3">
     <div className="flex items-center justify-between gap-3"><h4 className="text-sm text-secondary">{connection ? "Edit connection" : "New SSH connection"}</h4><button type="button" disabled={saving} onClick={onClose} aria-label="Close connection form" className="inline-flex size-8 items-center justify-center rounded-full hover:bg-hover disabled:opacity-40"><FiX aria-hidden="true" /></button></div>
     <fieldset disabled={saving} className="min-w-0 space-y-4">
       <label className="block text-xs text-secondary">Name<input autoFocus required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="My development VM" className={inputClass} /></label>
@@ -84,7 +84,7 @@ export default function RemoteConnectionForm({ demo, connection, onSave, onClose
       </Dropdown><p className="mt-2 text-xs leading-5 text-muted">{method.description}</p></div>
       {authMethod === "key" && <><label className="block text-xs text-secondary">Private key<textarea required={!retainCredentials} rows={5} maxLength={32768} autoComplete="off" spellCheck={false} value={privateKey} onChange={(event) => setPrivateKey(event.target.value)} placeholder={retainCredentials ? "Leave blank to keep the saved private key" : "-----BEGIN OPENSSH PRIVATE KEY-----"} className={`${inputClass} resize-y py-3 font-mono text-xs`} /></label><label className="block text-xs text-secondary">Key passphrase (optional)<input type="password" autoComplete="new-password" maxLength={4096} value={passphrase} onChange={(event) => setPassphrase(event.target.value)} placeholder={retainCredentials ? "Leave blank to keep the saved passphrase" : "For encrypted private keys"} className={inputClass} /></label></>}
       {authMethod === "password" && <label className="block text-xs text-secondary">Password<input required={!retainCredentials} type="password" autoComplete="new-password" maxLength={4096} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={retainCredentials ? "Leave blank to keep the saved password" : "Server password"} className={inputClass} /></label>}
-      <div className="space-y-3 rounded-xl border border-solid border-divider p-3"><div className="flex flex-wrap items-center justify-between gap-3"><span className="inline-flex items-center gap-2 text-xs text-secondary"><FiShield aria-hidden="true" />Server identity</span><button type="button" disabled={checking || !host.trim() || !Number.isInteger(Number(port)) || Number(port) < 1 || Number(port) > 65535} onClick={() => void inspect()} className={`${actionClass} inline-flex items-center gap-2 !text-xs`}>{checking && <NeoumLoading size={20} label="Checking server identity" />}{checking ? "Checking…" : identity ? "Recheck host key" : "Get host key"}</button></div>
+      <div className="space-y-3 rounded-xl border border-solid border-divider p-3"><div className="flex flex-wrap items-center justify-between gap-3"><span className="inline-flex items-center gap-2 text-xs text-secondary"><FiShield aria-hidden="true" />Server identity</span><button type="button" disabled={checking || (!demo && (!host.trim() || !Number.isInteger(Number(port)) || Number(port) < 1 || Number(port) > 65535))} onClick={() => void inspect()} className={`${actionClass} inline-flex items-center gap-2 !text-xs`}>{checking && <NeoumLoading size={20} label="Checking server identity" />}{checking ? "Checking…" : identity ? "Recheck host key" : "Get host key"}</button></div>
         {identity && <><p className="break-all font-mono text-[11px] leading-5 text-secondary">{identity.fingerprint}</p><label className="flex items-start gap-2 text-xs leading-5 text-secondary"><input type="checkbox" checked={trusted} onChange={(event) => setTrusted(event.target.checked)} className="mt-1 accent-[var(--text-primary)]" /><span>I verified this fingerprint with my provider and trust this server.</span></label></>}
         {!identity && <p className="text-xs leading-5 text-muted">Verify the fingerprint with your server provider before trusting it.</p>}
       </div>
@@ -92,6 +92,6 @@ export default function RemoteConnectionForm({ demo, connection, onSave, onClose
     </fieldset>
     <p className="text-xs leading-5 text-muted">Credentials are encrypted and never sent to the AI model.</p>
     {error && <p role="alert" className="text-xs leading-5 danger-text">{error}</p>}
-    <div className="flex justify-end"><button type="submit" disabled={saving || checking || !trusted || !identity} className={`${actionClass} inline-flex items-center gap-2`}>{saving && <NeoumLoading size={20} label="Verifying SSH connection" />}{saving ? "Verifying…" : connection ? "Save connection" : "Connect"}</button></div>
+    <div className="flex justify-end"><button type="submit" disabled={saving || checking || (!demo && (!trusted || !identity))} className={`${actionClass} inline-flex items-center gap-2`}>{saving && <NeoumLoading size={20} label="Verifying SSH connection" />}{saving ? "Verifying…" : connection ? "Save connection" : "Connect"}</button></div>
   </form>;
 }

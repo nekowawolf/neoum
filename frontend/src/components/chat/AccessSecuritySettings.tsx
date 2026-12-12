@@ -44,6 +44,7 @@ export default function AccessSecuritySettings({ authEnabled, defaultPassword, o
   }, [backendEnabled]);
 
   async function updateLockDuration(autoLockDays: 3 | 6 | 12) {
+    if (!backendEnabled) { toast.info("Not available in the demo. Run Neoum locally to change auto-lock settings."); return; }
     if (savingDuration || !settings || autoLockDays === settings.autoLockDays) return;
     const previousDays = settings.autoLockDays;
     setSavingDuration(true);
@@ -63,7 +64,8 @@ export default function AccessSecuritySettings({ authEnabled, defaultPassword, o
 
   async function updatePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (savingPassword || !backendEnabled) return;
+    if (!backendEnabled) { toast.info("Not available in the demo. Run Neoum locally to change your password."); return; }
+    if (savingPassword) return;
     if (newPassword !== confirmPassword) {
       setError("New passwords do not match.");
       return;
@@ -93,27 +95,26 @@ export default function AccessSecuritySettings({ authEnabled, defaultPassword, o
     <div>
       <h4 className="text-sm text-secondary">Auto-lock after</h4>
       <p className="mt-1.5 text-xs leading-5 text-muted">Lock after inactivity.</p>
-      <fieldset disabled={loading || savingDuration || !settings} className={`mt-4 grid grid-cols-3 gap-2.5 ${loading || !settings ? "opacity-50" : ""}`}>
+      <fieldset disabled={backendEnabled && (loading || savingDuration || !settings)} className={`mt-4 grid grid-cols-3 gap-2.5 ${backendEnabled && (loading || !settings) ? "opacity-50" : ""}`}>
         <legend className="sr-only">Automatic lock duration</legend>
         {LOCK_DURATIONS.map((days) => <label key={days} className="relative cursor-pointer">
           <input type="radio" name="auto-lock-duration" value={days} checked={settings?.autoLockDays === days} onChange={() => void updateLockDuration(days)} className="peer sr-only" />
           <span className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-solid border-divider px-2 text-[13px] text-secondary transition-colors peer-checked:border-accent peer-checked:bg-stack-chip peer-checked:text-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent mobile:text-xs">{days} days</span>
         </label>)}
       </fieldset>
-      {!authEnabled && <p className="mt-3 text-xs leading-5 text-muted">Sign-in and auto-lock are off in local mode.</p>}
+      {backendEnabled && !authEnabled && <p className="mt-3 text-xs leading-5 text-muted">Sign-in and auto-lock are off in local mode.</p>}
       {loading && <p className="mt-3 text-xs text-muted">Loading security settings…</p>}
     </div>
 
-    <form onSubmit={(event) => void updatePassword(event)} className="space-y-4 border-t border-solid border-divider pt-5">
+    <form noValidate={!backendEnabled} onSubmit={(event) => void updatePassword(event)} className="space-y-4 border-t border-solid border-divider pt-5">
       <div>
         <h4 className="text-sm text-secondary">Change password</h4>
         {(!backendEnabled || (settings ? !settings.passwordChanged : !loading && defaultPassword)) && <p className="mt-2 text-xs leading-5 text-muted">The default password on first launch is <span className="font-medium text-secondary">1212</span>. Change it before hosting publicly.</p>}
       </div>
-      <label className="block text-xs text-secondary">Current password<input required disabled={!settings || savingPassword} type="password" autoComplete="current-password" minLength={1} maxLength={256} value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} placeholder="Enter your current password" className={INPUT_CLASS} /></label>
+      <label className="block text-xs text-secondary">Current password<input required disabled={backendEnabled && (!settings || savingPassword)} type="password" autoComplete="current-password" minLength={1} maxLength={256} value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} placeholder="Enter your current password" className={INPUT_CLASS} /></label>
       <label className="block text-xs text-secondary">New password<input required type="password" autoComplete="new-password" minLength={4} maxLength={256} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="At least 4 characters" className={INPUT_CLASS} /></label>
       <label className="block text-xs text-secondary">Confirm new password<input required type="password" autoComplete="new-password" minLength={4} maxLength={256} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter your new password" className={INPUT_CLASS} /></label>
-      {!backendEnabled && <p className="text-xs leading-5 text-muted">Connect a backend to manage security settings.</p>}
-      <div className="flex justify-end"><button type="submit" disabled={!settings || loading || savingPassword || !currentPassword || !newPassword || !confirmPassword} className={ACTION_CLASS}>{savingPassword && <NeoumLoading size={20} label="Updating password" />}{savingPassword ? "Updating…" : "Change password"}</button></div>
+      <div className="flex justify-end"><button type="submit" disabled={backendEnabled && (!settings || loading || savingPassword || !currentPassword || !newPassword || !confirmPassword)} className={ACTION_CLASS}>{savingPassword && <NeoumLoading size={20} label="Updating password" />}{savingPassword ? "Updating…" : "Change password"}</button></div>
     </form>
 
     {error && <p role="alert" className="text-xs leading-5 text-red-500">{error}</p>}

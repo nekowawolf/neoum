@@ -27,7 +27,8 @@ export default function PermissionSettings() {
   }, [enabled]);
 
   async function update(next: "ask" | "full_access") {
-    if (saving || loading || !mode || next === mode || !enabled) return;
+    if (!enabled) { toast.info("Not available in the demo. Run Neoum locally to change access mode."); return; }
+    if (saving || loading || !mode || next === mode) return;
     setSaving(true);
     setError("");
     try {
@@ -40,7 +41,7 @@ export default function PermissionSettings() {
   }
 
   return <section aria-label="Permission" className="space-y-5">
-    <fieldset disabled={!enabled || loading || saving || !mode}>
+    <fieldset disabled={enabled && (loading || saving || !mode)}>
       <legend className="mb-4 text-sm text-secondary">Access mode</legend>
       <div className="space-y-3">
         {MODES.map(({ id, label, icon: Icon, description }) => <label key={id} className="relative block cursor-pointer">
@@ -55,7 +56,6 @@ export default function PermissionSettings() {
     </fieldset>
     <p className="text-xs leading-5 text-muted">Unanswered requests are rejected after 10 minutes.</p>
     {loading && <p role="status" className="text-xs text-muted">Loading permissions…</p>}
-    {!enabled && <p className="text-xs text-muted">Connect a backend to manage permissions.</p>}
     {error && <p role="alert" className="text-xs text-secondary">{error}</p>}
   </section>;
 }
