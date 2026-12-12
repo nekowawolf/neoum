@@ -4,14 +4,14 @@ import io
 import json
 import re
 import sqlite3
-from pathlib import Path
 from uuid import uuid4
 from xml.sax.saxutils import escape
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.database import database, now_iso
 from app.services.attachments import MAX_CHAT_ATTACHMENTS, MAX_FILE_BYTES, attachment_metadata
+from app.services.document_fonts import pdf_font_name
 
 MAX_GENERATED_CHARACTERS = 500_000
 CODE_FILE_THRESHOLD = 10_000
@@ -42,6 +42,14 @@ class FileRequest(BaseModel):
     filename: str = Field(min_length=1, max_length=180, description="A plain filename with extension, never a path.")
     content: str = Field(max_length=MAX_GENERATED_CHARACTERS, description="Complete UTF-8 text. For PDF/DOCX use paragraphs and optional # headings; for JSON provide valid JSON; for CSV provide properly quoted CSV. No base64 or executable generation scripts.")
     title: str = Field(default="", max_length=200, description="Optional document heading for PDF or DOCX.")
+    font_family: str = Field(default="", max_length=100, description="Optional font family for PDF/DOCX, e.g. Times New Roman, Arial or Liberation Serif. Set only when the user requests a font; omit otherwise to keep the existing default. DOCX stores this name (the viewer needs the font); PDF requires the exact family installed on the backend, or an explicit standard PDF font name such as Times-Roman. No paths or URLs.")
+
+    @field_validator("font_family")
+    @classmethod
+    def validate_font_family(cls, value: str) -> str:
+        if any(not character.isprintable() or character in "/\\" for character in value):
+            raise ValueError("Use a font family name without paths or control characters.")
+        return value.strip()
 
 
 FILE_TOOL = {"type": "function", "function": {
@@ -65,8 +73,18 @@ def _document_bytes(request: FileRequest, extension: str) -> bytes:
     buffer = io.BytesIO()
     if extension == "docx":
         from docx import Document
+        from docx.oxml.ns import qn
 
         document = Document()
+        if request.font_family:
+            for name in ("Normal", "Title", *(f"Heading {level}" for level in range(1, 7))):
+                style = document.styles[name]
+                style.font.name = request.font_family
+                fonts = style.element.get_or_add_rPr().get_or_add_rFonts()
+                for script in ("ascii", "hAnsi", "eastAsia", "cs"):
+                    fonts.set(qn(f"w:{script}"), request.font_family)
+                    theme = "cstheme" if script == "cs" else f"{script}Theme"
+                    fonts.attrib.pop(qn(f"w:{theme}"), None)
         if request.title:
             document.add_heading(request.title, 0)
         for line in request.content.splitlines():
@@ -77,16 +95,10 @@ def _document_bytes(request: FileRequest, extension: str) -> bytes:
                 document.add_paragraph(line)
         document.save(buffer)
     else:
-        import reportlab
         from reportlab.lib.styles import ParagraphStyle
-        from reportlab.pdfbase import pdfmetrics
-        from reportlab.pdfbase.ttfonts import TTFont
         from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-        # ReportLab ships this font, so output does not depend on host-installed fonts.
-        if "NeoumVera" not in pdfmetrics.getRegisteredFontNames():
-            pdfmetrics.registerFont(TTFont("NeoumVera", str(Path(reportlab.__file__).parent / "fonts" / "Vera.ttf")))
-        normal = ParagraphStyle("Body", fontName="NeoumVera", fontSize=10, leading=15, spaceAfter=7, splitLongWords=True)
+        normal = ParagraphStyle("Body", fontName=pdf_font_name(request.font_family), fontSize=10, leading=15, spaceAfter=7, splitLongWords=True)
         heading_style = ParagraphStyle("Heading", parent=normal, fontSize=16, leading=21, spaceBefore=10, spaceAfter=10)
         story = []
         if request.title:
@@ -100,6 +112,8 @@ def _document_bytes(request: FileRequest, extension: str) -> bytes:
 
 def store_generated_file(request: FileRequest, message_id: str) -> dict:
     extension = _validate_name(request.filename)
+    if request.font_family and extension not in {"pdf", "docx"}:
+        raise ValueError("Font selection is only supported for PDF and DOCX.")
     if any(ord(character) < 32 and character not in "\n\r\t" for character in request.content + request.title):
         raise ValueError("File text cannot contain binary control characters.")
     if extension in {"pdf", "docx"} and len(request.content.splitlines()) > 5000:

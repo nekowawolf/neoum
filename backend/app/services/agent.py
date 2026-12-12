@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from starlette.concurrency import run_in_threadpool
 
 from app.database import database
+from app.services.document_fonts import DocumentFontError
 from app.services.generated_files import FILE_TOOL, FileRequest, store_generated_file
 from app.services.permissions import (
     cancel_permission,
@@ -114,6 +115,8 @@ async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: 
                 try:
                     file_request = FileRequest.model_validate_json(function["arguments"])
                     attachment = await run_in_threadpool(store_generated_file, file_request, message_id)
+                except DocumentFontError as error:
+                    result = {"error": str(error)}
                 except ValueError:
                     result = {"error": "Invalid file request. Check the filename, supported extension, valid JSON when applicable, text-only contents, 500,000-character limit and 20-file chat limit."}
                 except Exception:  # noqa: BLE001 -- Isolate renderer failures and never expose internal file paths to the model.
