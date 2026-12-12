@@ -10,8 +10,10 @@ import ChatSearch from "@/components/chat/ChatSearch";
 import ChatMessageItem from "@/components/chat/ChatMessageItem";
 import ChatSettings from "@/components/chat/ChatSettings";
 import AttachmentPreviewProvider from "@/components/chat/AttachmentPreviewProvider";
+import NeoumLoading from "@/components/ui/neoumloading";
 import { useConversations } from "@/hooks/useConversations";
 import { useTheme } from "@/hooks/useTheme";
+import { useStoredState } from "@/hooks/useStoredState";
 import { useAIProviders } from "@/hooks/useAIProviders";
 import { isRealAIEnabled } from "@/lib/ai-api";
 import { selectedEffort } from "@/lib/ai-options";
@@ -27,19 +29,32 @@ interface ChatWorkspaceProps {
   loggingOut?: boolean;
 }
 
-export default function ChatWorkspace({ authEnabled = false, defaultPassword = false, onAutoLockDaysChange, onPasswordChanged, onLogout, loggingOut = false }: ChatWorkspaceProps) {
-  const { conversations, activeId, setActiveId, addMessage, stopResponse, retryResponse, deleteConversation, deleteAllConversations, renameConversation, togglePinConversation, editMessage, activeChat, isReplying, replyStage, showAIError } = useConversations();
+export default function ChatWorkspace(props: ChatWorkspaceProps) {
+  const chatState = useConversations();
+
+  // Mount the composer in its restored layout, never in a temporary New chat layout.
+  if (!chatState.workspaceReady) return (
+    <main className="flex min-h-dvh items-center justify-center px-6" aria-busy="true">
+      <NeoumLoading label="Loading your workspace" />
+    </main>
+  );
+
+  return <ReadyChatWorkspace {...props} chatState={chatState} />;
+}
+
+function ReadyChatWorkspace({ chatState, authEnabled = false, defaultPassword = false, onAutoLockDaysChange, onPasswordChanged, onLogout, loggingOut = false }: ChatWorkspaceProps & { chatState: ReturnType<typeof useConversations> }) {
+  const { conversations, activeId, setActiveId, addMessage, stopResponse, retryResponse, deleteConversation, deleteAllConversations, renameConversation, togglePinConversation, editMessage, activeChat, isReplying, replyStage, showAIError } = chatState;
   const aiProviders = useAIProviders();
   const realAI = isRealAIEnabled();
   useTheme();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useStoredState("neoum-sidebar-open", false, (value): value is boolean => typeof value === "boolean");
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [model, setModel] = useState<string>(CHAT_MODELS[0].id);
   const [thinking, setThinking] = useState<ThinkingLevel>(realAI ? "" : "medium");
   const [draftVersion, setDraftVersion] = useState(0);
   const [animateComposer, setAnimateComposer] = useState(true);
-  const [historyMessageIds, setHistoryMessageIds] = useState<Set<string>>(() => new Set());
+  const [historyMessageIds, setHistoryMessageIds] = useState<Set<string>>(() => new Set(activeChat?.messages.map((message) => message.id)));
   const reduceMotion = useReducedMotion();
   const hasMessages = Boolean(activeChat?.messages.length);
   const previousChatRef = useRef<string | null>(null);

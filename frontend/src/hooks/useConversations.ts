@@ -8,6 +8,7 @@ import { releaseAttachmentFile } from "@/utils/attachmentFiles";
 import { getReplyRevealDuration, REPLY_THINKING_MS } from "@/utils/replay";
 import type { ChatAttachment, ChatMessage, Conversation } from "@/types/chat";
 import { aiApi, isRealAIEnabled, readSseEvent } from "@/lib/ai-api";
+import { useStoredState } from "@/hooks/useStoredState";
 
 const STORAGE_KEY = "neoum-conversations";
 const subscribeToHydration = () => () => {};
@@ -51,13 +52,14 @@ export function useConversations() {
   // Stored history is revealed only after the server markup has hydrated.
   const hydrated = useSyncExternalStore(subscribeToHydration, clientSnapshot, serverSnapshot);
   const [conversations, setConversations] = useState<Conversation[]>(() => realAI ? [] : readConversations());
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [selectedId, setActiveId] = useStoredState<string | null>(`neoum-active-chat-${realAI ? "remote" : "local"}`, null, (value): value is string | null => value === null || typeof value === "string");
   const [pendingIds, setPendingIds] = useState<string[]>([]);
   const [replyStages, setReplyStages] = useState<Record<string, { messageId: string; phase: "thinking" | "revealing" }>>({});
   const replyTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const runningReplies = useRef(new Map<string, { reply: ChatMessage; startedAt?: number }>());
   const remoteControllers = useRef(new Map<string, AbortController>());
   const [historyLoading, setHistoryLoading] = useState(realAI);
+  const activeId = !historyLoading && conversations.some((chat) => chat.id === selectedId) ? selectedId : null;
 
   /* Load Remote History and Cancel Pending Replies When the Workspace Unmounts */
   useEffect(() => {
@@ -104,7 +106,7 @@ export function useConversations() {
         title: existing?.title || (realAI ? "New chat" : "Neoum Demo Conversation"),
         updatedAt: Date.now(),
         pinned: existing?.pinned,
-        messages: [...(existing?.messages || []), { ...message, role: "user" }],
+        messages: [...(existing?.messages || []), { ...message, role: "user", createdAt: message.createdAt ?? new Date().toISOString() }],
       };
       return [conversation, ...current.filter((chat) => chat.id !== id)];
     });
@@ -441,5 +443,5 @@ export function useConversations() {
 
   const sortedConversations = hydrated && !historyLoading ? [...conversations].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt) : [];
 
-  return { conversations: sortedConversations, activeId, setActiveId, addMessage, stopResponse, retryResponse, deleteConversation, deleteAllConversations, renameConversation, togglePinConversation, editMessage, replyStage: activeId ? replyStages[activeId] : undefined, isReplying: activeId !== null && pendingIds.includes(activeId), activeChat: conversations.find((chat) => chat.id === activeId), historyLoading, showAIError };
+  return { conversations: sortedConversations, activeId, setActiveId, addMessage, stopResponse, retryResponse, deleteConversation, deleteAllConversations, renameConversation, togglePinConversation, editMessage, replyStage: activeId ? replyStages[activeId] : undefined, isReplying: activeId !== null && pendingIds.includes(activeId), activeChat: conversations.find((chat) => chat.id === activeId), historyLoading, workspaceReady: hydrated && !historyLoading, showAIError };
 }
