@@ -8,9 +8,10 @@ import ChatMarkdown from "@/components/chat/ChatMarkdown";
 interface ChatReplyTextProps {
   content: string;
   revealing: boolean;
+  streaming?: boolean;
 }
 
-export default function ChatReplyText({ content, revealing }: ChatReplyTextProps) {
+export default function ChatReplyText({ content, revealing, streaming = false }: ChatReplyTextProps) {
   const paragraphRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
 
@@ -60,7 +61,7 @@ export default function ChatReplyText({ content, revealing }: ChatReplyTextProps
 
   return (
     <div ref={paragraphRef} style={{ clipPath: revealing && !reduceMotion ? "inset(0 100% 0 0)" : "none" }}>
-      <ChatMarkdown content={content} />
+      <ChatMarkdown content={content} streaming={streaming} />
     </div>
   );
 }

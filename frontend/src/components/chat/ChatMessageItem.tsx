@@ -33,6 +33,7 @@ export default function ChatMessageItem({ message, animateEntrance = true, reply
   const isAssistant = message.role === "assistant";
   const isDemo = !isRealAIEnabled();
   const hasFileAttachments = message.attachments.some((file) => !isImageAttachment(file));
+  const attachments = !editing && message.attachments.length > 0 && (!isAssistant || !replyPhase) && <ul aria-label="Message attachments" className={`flex min-w-0 flex-wrap items-start gap-2.5 ${isAssistant ? message.content || message.stopped ? "mt-3" : "" : `${message.content ? "mb-2" : ""} justify-end`}`}>{message.attachments.map((file) => <li key={file.id} className="flex min-w-0 max-w-full"><ChatAttachmentCard file={file} sent compact={hasFileAttachments} /></li>)}</ul>;
 
   function closeEditor() {
     setEditing(false);
@@ -52,12 +53,13 @@ export default function ChatMessageItem({ message, animateEntrance = true, reply
     <motion.article aria-busy={Boolean(replyPhase)} data-reply-phase={replyPhase ?? "complete"} initial={animateEntrance && !isAssistant ? { opacity: 0, y: reduceMotion ? 0 : 24 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion || !animateEntrance ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] }} className={isAssistant ? "assistant-message max-w-[95%]" : `user-message ml-auto ${editing ? "is-editing" : ""}`}>
       <h2 className="sr-only">{isAssistant ? "Neoum response" : "Your message"}</h2>
       {isAssistant && <ChatReasoning reasoning={message.reasoning} elapsedMs={message.elapsedMs} startedAt={message.startedAt} pending={Boolean(replyPhase)} thinking={replyPhase === "thinking"} demo={isDemo} error={message.error} />}
-      {!editing && message.attachments.length > 0 && <ul aria-label="Message attachments" className={`flex min-w-0 flex-wrap items-start gap-2.5 ${message.content ? "mb-2" : ""} ${isAssistant ? "" : "justify-end"}`}>{message.attachments.map((file) => <li key={file.id} className="flex min-w-0 max-w-full"><ChatAttachmentCard file={file} sent compact={hasFileAttachments} /></li>)}</ul>}
+      {!isAssistant && attachments}
       {replyPhase !== "thinking" && (isAssistant || editing || message.content) && <div className={isAssistant ? "pl-1" : editing ? "w-full min-w-0" : "w-fit max-w-[90%] min-w-0 ml-auto bg-user-message sm:max-w-[80%] rounded-3xl px-5 py-3"}>
         {editing ? (
           <ChatMessageEditor message={message} otherAttachmentCount={otherAttachmentCount} onSave={(content, attachments) => { onEdit(content, attachments); closeEditor(); }} onCancel={closeEditor} />
-        ) : message.content && (isAssistant ? message.error ? <p role="alert" className="text-sm leading-7 whitespace-pre-wrap text-secondary [overflow-wrap:anywhere]">{message.content}</p> : <ChatReplyText content={message.content} revealing={isDemo && replyPhase === "revealing"} /> : <p className="text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] sm:text-base">{message.content}</p>)}
+        ) : message.content && (isAssistant ? message.error ? <p role="alert" className="text-sm leading-7 whitespace-pre-wrap text-secondary [overflow-wrap:anywhere]">{message.content}</p> : <ChatReplyText content={message.content} revealing={isDemo && replyPhase === "revealing"} streaming={Boolean(replyPhase) && !isDemo} /> : <p className="text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] sm:text-base">{message.content}</p>)}
         {isAssistant && message.stopped && <p className="mt-3 text-sm text-secondary" role="status">You stopped this response.</p>}
+        {isAssistant && attachments}
         {isAssistant && message.model && !replyPhase && <p className="text-muted mt-3 text-xs">{CHAT_MODELS.find((model) => model.id === message.model)?.name || message.model.split(":").slice(1).join(":") || message.model}{message.thinking ? ` · ${isDemo ? THINKING_OPTIONS.find((option) => option.value === message.thinking)?.label || message.thinking : effortLabel(message.thinking)} effort` : ""}</p>}
       </div>}
       {!editing && !replyPhase && <div className={`message-actions flex gap-1 ${isAssistant ? "mt-1 justify-start" : "justify-end"}`}>

@@ -355,7 +355,7 @@ export function useConversations() {
         const requestTitle = () => {
           const originalChat = conversations.find((chat) => chat.id === conversationId);
           const isPlaceholder = (title: string) => title === "New chat" || title === "New conversation";
-          if (titleRequested || failed || reply.stopped || !reply.content.trim() || (originalChat && !isPlaceholder(originalChat.title))) return;
+          if (titleRequested || failed || reply.stopped || (!reply.content.trim() && !reply.attachments.length) || (originalChat && !isPlaceholder(originalChat.title))) return;
           titleRequested = true;
           void aiApi.generateTitle(conversationId, request.modelId).then(({ title }) => {
             setConversations((current) => current.map((chat) => chat.id === conversationId && isPlaceholder(chat.title) ? { ...chat, title } : chat));
@@ -364,7 +364,20 @@ export function useConversations() {
 
         const applyEvent = (event: ReturnType<typeof readSseEvent>) => {
           if (!event) return;
-          if ((event.type === "delta" || event.type === "reasoning") && typeof event.text === "string") {
+          if (event.type === "attachment" && event.attachment && typeof event.attachment === "object") {
+            const attachment = event.attachment as ChatAttachment;
+            if (typeof attachment.id !== "string" || typeof attachment.name !== "string" || !Number.isFinite(attachment.size) || attachment.size < 0) return;
+            reply.attachments = [...reply.attachments.filter((file) => file.id !== attachment.id), { ...attachment, stored: true }];
+            setConversations((current) => current.map((chat) => chat.id === conversationId ? {
+              ...chat, messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
+            } : chat));
+            setReplyStages((current) => ({ ...current, [conversationId]: { messageId: assistantId, phase: "revealing" } }));
+          } else if (event.type === "replace" && typeof event.text === "string") {
+            reply.content = event.text;
+            setConversations((current) => current.map((chat) => chat.id === conversationId ? {
+              ...chat, messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
+            } : chat));
+          } else if ((event.type === "delta" || event.type === "reasoning") && typeof event.text === "string") {
             if (event.type === "reasoning") reply.reasoning = (reply.reasoning || "") + event.text;
             else {
               reply.content += event.text;
@@ -377,7 +390,7 @@ export function useConversations() {
             } : chat));
             runningReplies.current.set(conversationId, { reply, startedAt: reply.startedAt });
           } else if (event.type === "tool" && event.status === "running" && typeof event.name === "string") {
-            const toolLabels: Record<string, string> = { list_remote_connections: "Listing SSH connections", test_remote_connection: "Testing SSH connectivity", run_remote_command: "Running a remote SSH command" };
+            const toolLabels: Record<string, string> = { create_file: "Creating a file", list_remote_connections: "Listing SSH connections", test_remote_connection: "Testing SSH connectivity", run_remote_command: "Running a remote SSH command" };
             reply.reasoning = `${reply.reasoning || ""}\n\n${toolLabels[event.name] || "Using a remote tool"}…\n\n`;
             setConversations((current) => current.map((chat) => chat.id === conversationId ? {
               ...chat,

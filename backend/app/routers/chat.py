@@ -3,8 +3,8 @@
 import asyncio
 import json
 import logging
-from time import monotonic
 from collections.abc import AsyncIterator
+from time import monotonic
 from uuid import uuid4
 
 import httpx
@@ -14,11 +14,17 @@ from starlette.concurrency import run_in_threadpool
 
 from app.context import build_system_prompt
 from app.database import database, now_iso
-from app.services.models import fetch_models
 from app.schemas import ChatRequest
 from app.security import decrypt_api_key
 from app.services.agent import stream_agent
-from app.services.attachments import bind_attachments, message_content, validate_attachments, validate_context
+from app.services.attachments import (
+    bind_attachments,
+    message_content,
+    validate_attachments,
+    validate_context,
+)
+from app.services.generated_files import extract_large_code
+from app.services.models import fetch_models
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -28,7 +34,7 @@ CHAT_TIMEOUT = httpx.Timeout(300.0, connect=10.0, read=300.0, write=30.0, pool=1
 def _event(event_type: str, **data: object) -> bytes:
     """Format one UTF-8 server-sent event for the browser's streaming reader."""
     payload = json.dumps({"type": event_type, **data}, ensure_ascii=False)
-    return f"data: {payload}\n\n".encode("utf-8")
+    return f"data: {payload}\n\n".encode()
 
 
 def _update_assistant(message_id: str, content: str, status_value: str, reasoning: str = "", elapsed_ms: int | None = None) -> None:
@@ -57,7 +63,7 @@ def _upstream_error_message(error: Exception) -> str:
         if error.response.status_code == 429:
             return "The AI provider rate limit or account quota was reached. Try again later."
         if error.response.status_code in {400, 422}:
-            return "The AI provider rejected this chat request. For images or scanned documents, choose a vision-capable model. For SSH connections, choose a model that supports tool calling. The provider may also impose a smaller file or context limit."
+            return "The AI provider rejected this chat request. Choose a model that supports tool calling for file generation and SSH tools, and vision for images or scanned documents. The provider may also impose a smaller file or context limit."
         return f"The AI provider returned HTTP {error.response.status_code}. Check its settings and retry."
     if isinstance(error, (json.JSONDecodeError, ValueError)):
         return "The AI provider returned an invalid streaming response. Check compatibility and retry."
@@ -122,6 +128,8 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
         assistant_position = connection.execute(
             "SELECT position FROM messages WHERE id = ?", (assistant_message_id,)
         ).fetchone()["position"]
+        # Regeneration replaces previous assistant files as well as its text.
+        connection.execute("DELETE FROM attachments WHERE message_id = ?", (assistant_message_id,))
         history_rows = connection.execute(
             """SELECT id, role, content FROM messages WHERE conversation_id = ? AND id != ?
                AND position < ?
@@ -131,7 +139,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
         system_prompt = build_system_prompt(connection)
         tools_enabled = bool(connection.execute("SELECT 1 FROM remote_connections LIMIT 1").fetchone())
         connection.execute("UPDATE messages SET reasoning_effort = ? WHERE id IN (?, ?)", (payload.reasoning_effort or None, user_message_id, assistant_message_id))
-        history = [{"role": row["role"], "content": message_content(connection, row["id"], row["content"]) if row["role"] == "user" else row["content"]} for row in history_rows]
+        history = [{"role": row["role"], "content": message_content(connection, row["id"], row["content"])} for row in history_rows]
 
     if not separator or not model_provider_id or not provider_model_id:
         message = "Connect an AI provider in Settings to start chatting."
@@ -189,7 +197,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
     finished = False
     yield _event("start", conversationId=conversation_id, assistantMessageId=assistant_message_id)
     try:
-        async for event in stream_agent(client, f"{provider['base_url']}/chat/completions", api_key, body, CHAT_TIMEOUT, tools_enabled):
+        async for event in stream_agent(client, f"{provider['base_url']}/chat/completions", api_key, body, CHAT_TIMEOUT, tools_enabled, assistant_message_id):
             event_type = event.pop("type")
             if event_type == "finish":
                 finished = event["finished"]
@@ -201,6 +209,12 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
                 yield _event("delta", **event)
             else:
                 yield _event(event_type, **event)
+        if finished:
+            response_text, generated = await run_in_threadpool(extract_large_code, response_text, assistant_message_id)
+            if generated:
+                yield _event("replace", text=response_text)
+                for attachment in generated:
+                    yield _event("attachment", attachment=attachment)
         elapsed_ms = max(0, round((monotonic() - started_at) * 1000))
         _update_assistant(assistant_message_id, response_text, "complete" if finished else "stopped", reasoning_text, elapsed_ms)
         yield _event("done", stopped=not finished, conversationId=conversation_id, elapsedMs=elapsed_ms)

@@ -44,6 +44,7 @@ export function getAttachmentKind(name: string) {
   const extension = getFileExtension(name);
   if (["doc", "docx"].includes(extension)) return "docx";
   if (["ppt", "pptx"].includes(extension)) return "pptx";
+  if (["md", "markdown", "tsv", "jsonl", "log", "rst", "tex", "cfg", "conf"].includes(extension)) return "txt";
   if (["csv", "txt", "mp3", "mp4", "json", "pdf"].includes(extension)) return extension as "csv" | "txt" | "mp3" | "mp4" | "json" | "pdf";
   if (CODE_EXTENSIONS.has(extension) || ["dockerfile", "makefile"].includes(name.toLowerCase())) return "code";
   if (ARCHIVE_EXTENSIONS.has(extension)) return "archive";
