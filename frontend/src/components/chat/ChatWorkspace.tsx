@@ -100,12 +100,14 @@ export default function ChatWorkspace({ authEnabled = false, defaultPassword = f
 
   return (
     <MotionConfig reducedMotion="user">
-      <AttachmentPreviewProvider>
-      <div className={`min-h-dvh overflow-x-clip [--sidebar-width:290px] [--sidebar-offset:314px] mobile:[--sidebar-width:min(278px,calc(100vw-56px))] mobile:[--sidebar-offset:calc(var(--sidebar-width)+24px)] ${sidebarOpen ? "sidebar-open" : ""}`}>
+      <AttachmentPreviewProvider>{(filePreviewOpen) => {
+        // Only document previews suppress the sidebar; image lightboxes leave the layout unchanged.
+        const sidebarVisible = sidebarOpen && !filePreviewOpen;
+        return <div className={`min-h-dvh overflow-x-clip [--sidebar-width:290px] [--sidebar-offset:314px] mobile:[--sidebar-width:min(278px,calc(100vw-56px))] mobile:[--sidebar-offset:calc(var(--sidebar-width)+24px)] ${sidebarVisible ? "sidebar-open" : ""}`}>
         {/* Desktop Push Layout & Stationary Mobile Workspace */}
-        <ChatSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} conversations={conversations} activeId={activeId} onSelect={selectChat} onDelete={deleteConversation} onRename={renameConversation} onTogglePin={togglePinConversation} onNewChat={newChat} onSearch={() => setSearchOpen(true)} onSettings={() => setSettingsOpen(true)} />
+        <ChatSidebar open={sidebarVisible} onClose={() => setSidebarOpen(false)} conversations={conversations} activeId={activeId} onSelect={selectChat} onDelete={deleteConversation} onRename={renameConversation} onTogglePin={togglePinConversation} onNewChat={newChat} onSearch={() => setSearchOpen(true)} onSettings={() => setSettingsOpen(true)} />
         <div className="workspace-surface flex min-h-dvh min-w-0 flex-col ml-0 transition-[margin-left,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
-        <Header sidebarOpen={sidebarOpen} onOpenSidebar={() => setSidebarOpen((current) => !current)} onOpenSearch={() => setSearchOpen(true)} onNewChat={newChat} model={activeModel} thinking={activeThinking} onModelChange={selectModel} onThinkingChange={setThinking} realAI={realAI} models={aiProviders.models} defaultModelId={aiProviders.defaultModelId} modelsLoading={aiProviders.loading} providerCount={aiProviders.providers.length} onSetDefaultModel={aiProviders.setDefault} onRefreshModels={aiProviders.refreshProviders} onAIError={showAIError} />
+        <Header sidebarOpen={sidebarVisible} onOpenSidebar={() => { if (!filePreviewOpen) setSidebarOpen((current) => !current); }} onOpenSearch={() => setSearchOpen(true)} onNewChat={newChat} model={activeModel} thinking={activeThinking} onModelChange={selectModel} onThinkingChange={setThinking} realAI={realAI} models={aiProviders.models} defaultModelId={aiProviders.defaultModelId} modelsLoading={aiProviders.loading} providerCount={aiProviders.providers.length} onSetDefaultModel={aiProviders.setDefault} onRefreshModels={aiProviders.refreshProviders} onAIError={showAIError} />
 
         {/* Welcome Screen & Conversation Content */}
         <main id="main-content" tabIndex={-1} className={`relative [overflow-anchor:none] pb-6 mx-auto flex w-full max-w-[720px] flex-1 flex-col px-4 sm:px-6 ${hasMessages ? "pt-8" : "pt-[clamp(100px,21.5dvh,220px)] [@media(max-height:600px)]:pt-10"}`}>
@@ -132,7 +134,8 @@ export default function ChatWorkspace({ authEnabled = false, defaultPassword = f
         {/* Workspace History & Search Dialogs */}
         {searchOpen && <ChatSearch open onClose={() => setSearchOpen(false)} conversations={conversations} onSelect={selectChat} />}
         {settingsOpen && <ChatSettings onClose={() => setSettingsOpen(false)} hasChats={conversations.length > 0} onDeleteAll={() => { deleteAllConversations(); setDraftVersion((current) => current + 1); }} providers={aiProviders.providers} providersLoading={aiProviders.providersLoading} providersError={aiProviders.error} onAddProvider={async (provider) => { await aiProviders.addProvider(provider); }} onDeleteProvider={aiProviders.deleteProvider} onToggleProvider={aiProviders.updateProvider} onDefaultProvider={aiProviders.setDefaultProvider} authEnabled={authEnabled} defaultPassword={defaultPassword} onAutoLockDaysChange={onAutoLockDaysChange} onPasswordChanged={onPasswordChanged} onLogout={onLogout} loggingOut={loggingOut} />}
-      </div>
+      </div>;
+      }}
       </AttachmentPreviewProvider>
     </MotionConfig>
   );

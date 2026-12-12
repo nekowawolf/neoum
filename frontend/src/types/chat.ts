@@ -6,6 +6,7 @@ export interface ChatAttachment {
   previewUrl?: string;
   previewWidth?: number;
   previewHeight?: number;
+  stored?: boolean;
 }
 
 export interface ChatMessage {

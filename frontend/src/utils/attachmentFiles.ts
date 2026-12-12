@@ -1,5 +1,5 @@
-// Originals live only in this page's memory, never in chat history or browser storage.
-// Viewers accept a Blob so a backend-provided file can use the same UI later.
+// Draft originals stay in page memory, never in browser storage. Sent originals are
+// persisted by the backend and may be cached here when restored for preview.
 const files = new Map<string, File>();
 
 export function retainAttachmentFile(id: string, file: File) {

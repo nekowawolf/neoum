@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import get_settings
 from app.database import initialize_database
 from app.auth import SESSION_COOKIE, is_authenticated, session_max_age, set_session_cookie
-from app.routers import auth, chat, conversations, providers, remotes
+from app.routers import attachments, auth, chat, conversations, providers, remotes
 
 
 @asynccontextmanager
@@ -39,6 +39,7 @@ app.include_router(chat.router)
 app.include_router(conversations.router)
 app.include_router(providers.router)
 app.include_router(remotes.router)
+app.include_router(attachments.router)
 
 
 @app.middleware("http")

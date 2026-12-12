@@ -4,7 +4,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 ReasoningEffort = Literal["", "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
 
@@ -98,18 +98,30 @@ class ModelTestRequest(DefaultModelRequest):
     reasoning_effort: ReasoningEffort = Field(default="", alias="reasoningEffort")
 
 
-class ChatRequest(BaseModel):
+class MessageContent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content: str = Field(max_length=20_000)
+    attachment_ids: list[UUID] = Field(default_factory=list, alias="attachmentIds", max_length=20)
+
+    @model_validator(mode="after")
+    def require_content(self):
+        if not self.content.strip() and not self.attachment_ids:
+            raise ValueError("Enter a message or attach a file.")
+        if len(set(self.attachment_ids)) != len(self.attachment_ids):
+            raise ValueError("Attachment IDs must be unique.")
+        return self
+
+
+class ChatRequest(MessageContent):
     model_config = ConfigDict(extra="forbid")
 
     conversation_id: UUID | None = Field(default=None, alias="conversationId")
     user_message_id: UUID = Field(alias="userMessageId")
     assistant_message_id: UUID = Field(alias="assistantMessageId")
-    content: str = Field(min_length=1, max_length=20_000)
     model_id: str = Field(default="", alias="modelId", max_length=512)
     reasoning_effort: ReasoningEffort = Field(default="", alias="reasoningEffort")
 
 
-class ConversationMessageUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    content: str = Field(max_length=20_000)
+class ConversationMessageUpdate(MessageContent):
+    pass

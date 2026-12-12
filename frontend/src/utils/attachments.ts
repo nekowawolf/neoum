@@ -2,6 +2,25 @@ import type { ChatAttachment } from "@/types/chat";
 
 export const MAX_ATTACHMENT_SIZE = 20 * 1024 * 1024;
 export const MAX_CHAT_ATTACHMENTS = 20;
+export const PASTED_TEXT_FILE_THRESHOLD = 2000;
+
+export function getPastedTextFileName(text: string) {
+  const title = text.slice(0, 512)
+    .replace(/[<>:"/\\|?*\p{Cc}\p{Cf}]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+  const characters = Array.from(title);
+  let excerpt = characters.slice(0, 32).join("");
+  if (characters.length > 32 && excerpt.lastIndexOf(" ") >= 16) excerpt = excerpt.slice(0, excerpt.lastIndexOf(" "));
+  return `${excerpt.replace(/[\s.]+$/u, "") || "Pasted text"}....txt`;
+}
+
+export function getPastedAttachments(clipboard: DataTransfer): File[] | null {
+  if (clipboard.files.length) return Array.from(clipboard.files);
+  const text = clipboard.getData("text/plain");
+  if (text.length <= PASTED_TEXT_FILE_THRESHOLD) return null;
+  return [new File([text], getPastedTextFileName(text), { type: "text/plain;charset=utf-8" })];
+}
 
 const CODE_EXTENSIONS = new Set([
   "js", "jsx", "ts", "tsx", "mjs", "cjs", "html", "htm", "css", "scss", "sass", "less",

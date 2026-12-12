@@ -3,7 +3,6 @@
 import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Iterator
 
 from app.config import get_settings
@@ -106,6 +105,17 @@ def initialize_database() -> None:
 
             CREATE INDEX IF NOT EXISTS messages_by_conversation
                 ON messages(conversation_id, position);
+            CREATE TABLE IF NOT EXISTS attachments (
+                id TEXT PRIMARY KEY,
+                message_id TEXT REFERENCES messages(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                size INTEGER NOT NULL,
+                mime_type TEXT NOT NULL,
+                data BLOB NOT NULL,
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS attachments_by_message ON attachments(message_id);
             CREATE INDEX IF NOT EXISTS conversations_by_updated_at
                 ON conversations(updated_at DESC);
             """
@@ -157,7 +167,14 @@ def row_to_conversation(connection: sqlite3.Connection, row: sqlite3.Row) -> dic
                 "id": message["id"],
                 "role": message["role"],
                 "content": message["content"],
-                "attachments": [],
+                "attachments": [
+                    {"id": file["id"], "name": file["name"], "size": file["size"],
+                     "mimeType": file["mime_type"], "stored": True}
+                    for file in connection.execute(
+                        "SELECT id, name, size, mime_type FROM attachments WHERE message_id = ? ORDER BY rowid",
+                        (message["id"],),
+                    )
+                ],
                 "model": message["model_id"],
                 "thinking": message["reasoning_effort"],
                 "reasoning": message["reasoning"],

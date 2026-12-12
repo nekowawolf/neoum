@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.database import database, get_conversation, now_iso
 from app.schemas import ConversationMessageUpdate, DefaultModelRequest
+from app.services.attachments import bind_attachments, validate_attachments
 from app.services.titles import generate_conversation_title
 
 router = APIRouter(prefix="/api/conversations", tags=["conversations"])
@@ -97,8 +98,9 @@ def edit_user_message(
         ).fetchone()
         if row is None or row["role"] != "user":
             raise HTTPException(status_code=404, detail="User message not found.")
-        if not updated_content:
-            raise HTTPException(status_code=422, detail="Message cannot be empty.")
+        attachment_ids = [str(item) for item in update.attachment_ids]
+        validate_attachments(connection, attachment_ids, message_id, conversation_id)
+        bind_attachments(connection, attachment_ids, message_id)
         next_user = connection.execute(
             """SELECT position FROM messages WHERE conversation_id = ? AND role = 'user'
                AND position > ? ORDER BY position LIMIT 1""",

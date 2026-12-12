@@ -13,7 +13,7 @@ import ChatModelPicker from "@/components/chat/ChatModelPicker";
 import ChatToolsMenu from "@/components/chat/ChatToolsMenu";
 import type { ChatAttachment, ChatMessage, ThinkingLevel } from "@/types/chat";
 import type { AIModel } from "@/lib/ai-api";
-import { isImageAttachment, MAX_ATTACHMENT_SIZE, MAX_CHAT_ATTACHMENTS, prepareAttachment } from "@/utils/attachments";
+import { getPastedAttachments, isImageAttachment, MAX_ATTACHMENT_SIZE, MAX_CHAT_ATTACHMENTS, prepareAttachment } from "@/utils/attachments";
 import { releaseAttachmentFile, retainAttachmentFile } from "@/utils/attachmentFiles";
 
 /* Composer geometry (px) */
@@ -105,7 +105,7 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
     setAttachments((current) => current.filter((file) => file.id !== id));
   }
 
-  const selectFiles = useCallback((files: FileList | null) => {
+  const selectFiles = useCallback((files: FileList | File[] | null) => {
     if (!files?.length) return;
     const selected = Array.from(files);
     if (selected.some((file) => file.size > MAX_ATTACHMENT_SIZE)) {
@@ -342,6 +342,12 @@ export default function ChatComposer({ onSend, isDocked, model, thinking, onMode
             }}
             className="block w-full min-w-0 resize-none border-0 border-none outline-none focus-visible:![outline-style:none] focus-visible:![outline-width:3px] focus-visible:![outline-color:currentColor] bg-transparent text-[15px] leading-6 mobile:text-[16px] text-primary placeholder:text-muted"
             onChange={(event) => setMessage(event.target.value)}
+            onPaste={(event) => {
+              const files = getPastedAttachments(event.clipboardData);
+              if (!files) return;
+              event.preventDefault();
+              selectFiles(files);
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
                 event.preventDefault();

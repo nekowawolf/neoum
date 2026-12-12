@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { motion, useIsPresent, useReducedMotion } from "framer-motion";
 import { FiCopy, FiDownload, FiMaximize, FiMinimize, FiX } from "react-icons/fi";
 import { toast } from "sonner";
 import NeoumLoading from "@/components/ui/neoumloading";
@@ -25,6 +26,8 @@ export default function AttachmentPreview({ attachment, original, expanded, full
   const [pdfLeading, setPdfLeading] = useState<HTMLDivElement | null>(null);
   const [pdfActions, setPdfActions] = useState<HTMLDivElement | null>(null);
   const [copying, setCopying] = useState(false);
+  const present = useIsPresent();
+  const reduceMotion = useReducedMotion();
   const kind = getAttachmentKind(attachment.name);
   const image = isImageAttachment(attachment);
   const canCopy = original && ["code", "json", "txt", "csv"].includes(kind);
@@ -32,9 +35,10 @@ export default function AttachmentPreview({ attachment, original, expanded, full
 
   useEffect(() => {
     panel.current?.querySelector<HTMLButtonElement>("button[aria-label='Close file preview']")?.focus({ preventScroll: true });
-  }, []);
+  }, [attachment.id]);
 
   useEffect(() => {
+    if (!present) return;
     function keyboard(event: KeyboardEvent) {
       if (document.querySelector("dialog[open]")) return;
       if (event.key === "Escape" && !event.defaultPrevented) {
@@ -50,7 +54,7 @@ export default function AttachmentPreview({ attachment, original, expanded, full
     }
     document.addEventListener("keydown", keyboard);
     return () => document.removeEventListener("keydown", keyboard);
-  }, [fullscreen, onClose]);
+  }, [fullscreen, onClose, present]);
 
   async function copy() {
     if (!original) return;
@@ -79,11 +83,10 @@ export default function AttachmentPreview({ attachment, original, expanded, full
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  if (image) return <section ref={panel} role="dialog" aria-modal="true" aria-label={`Image preview: ${attachment.name}`} id="attachment-preview" className="attachment-preview image-lightbox">
-    <ImagePreview original={original} fallback={attachment.previewUrl} name={attachment.name} onClose={onClose} onDownload={original ? download : undefined} />
-  </section>;
-
-  return <section ref={panel} role={fullscreen ? "dialog" : "region"} aria-modal={fullscreen || undefined} aria-label={`File preview: ${attachment.name}`} id="attachment-preview" className={`attachment-preview ${fullscreen ? "is-expanded" : ""}`}>
+  return <motion.section ref={panel} role={fullscreen ? "dialog" : "region"} aria-modal={fullscreen || undefined} aria-label={`${image ? "Image" : "File"} preview: ${attachment.name}`} id="attachment-preview" inert={!present} aria-hidden={!present || undefined}
+    initial={image ? false : { opacity: 0, x: reduceMotion ? 0 : 32 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: image ? 1 : 0, x: reduceMotion || image ? 0 : 32 }} transition={{ duration: reduceMotion || image ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
+    className={`attachment-preview ${image ? "transition-none" : "transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[resizing=true]/preview:transition-none motion-reduce:transition-none"} ${!present ? "pointer-events-none" : ""} ${image ? "image-lightbox" : fullscreen ? "is-expanded" : ""}`}>
+    {image ? <ImagePreview key={attachment.id} original={original} fallback={attachment.previewUrl} name={attachment.name} onClose={onClose} onDownload={original ? download : undefined} /> : <>
     <header className="preview-header">
       {kind === "pdf" && <div ref={setPdfLeading} className="preview-header-leading" />}
       <div className="min-w-0 flex-1">
@@ -98,10 +101,11 @@ export default function AttachmentPreview({ attachment, original, expanded, full
         <button type="button" className="preview-button" aria-label="Close file preview" title="Close" onClick={onClose}><FiX /></button>
       </div>
     </header>
-    <div className="preview-body">
+    <div key={attachment.id} className="preview-body">
       {original ? (
         kind === "pdf" ? <PdfPreview file={original} leadingTarget={pdfLeading} actionsTarget={pdfActions} /> : extension === "docx" ? <DocxPreview file={original} /> : kind === "csv" ? <CsvPreview file={original} /> : <TextPreview file={original} name={attachment.name} code={kind === "code" || kind === "json"} />
       ) : <PreviewStatus error="File preview is no longer available. Please attach the file again." />}
     </div>
-  </section>;
+    </>}
+  </motion.section>;
 }

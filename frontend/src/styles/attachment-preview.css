@@ -1,16 +1,6 @@
-.preview-chat-shell { min-width: 0; }
-.preview-layout[data-preview-open="true"] .preview-chat-shell { width: calc(100% - var(--preview-width)); }
-.preview-layout[data-preview-expanded="true"] .preview-chat-shell { width: 100%; }
-.preview-layout[data-preview-open="true"] .workspace-surface { transition: none; }
 .preview-layout[data-preview-open="true"] .composer-model-picker { display: none; }
-.preview-layout[data-preview-open="true"] .sidebar-open .workspace-surface { margin-left: 0; }
-.preview-layout[data-preview-open="true"] .desktop-header-controls { position: relative; top: auto; left: auto; }
-.preview-layout[data-preview-open="true"] .workspace-header { height: 56px; }
 .attachment-preview { position: fixed; z-index: 45; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; width: var(--preview-width); height: 100dvh; min-width: 0; overflow: hidden; border-left: 1px solid var(--border-divider); background: var(--body-color); color: var(--text-primary); }
 .attachment-preview.is-expanded { z-index: 60; width: 100%; border: 0; }
-.preview-resizer { position: fixed; top: 0; bottom: 0; right: calc(var(--preview-width) - 4px); z-index: 55; width: 8px; cursor: col-resize; touch-action: none; }
-.preview-resizer::after { content: ""; position: absolute; top: 50%; left: 2px; width: 3px; height: clamp(72px, 16dvh, 144px); transform: translateY(-50%); border-radius: 50%; background: linear-gradient(to bottom, transparent, var(--send-bg) 30%, var(--send-bg) 70%, transparent); opacity: 0; transition: opacity 160ms ease; }
-.preview-resizer:hover::after, .preview-resizer:focus-visible::after, .preview-layout[data-resizing="true"] .preview-resizer::after { opacity: 0.9; }
 .preview-layout[data-resizing="true"] { cursor: col-resize; user-select: none; }
 .preview-layout[data-resizing="true"] iframe { pointer-events: none; }
 .preview-header-leading, .preview-header-actions { display: flex; align-items: center; flex-shrink: 0; }
@@ -102,9 +92,7 @@
 .image-preview-status { position: absolute; top: 50%; left: 50%; width: min(80%, 400px); transform: translate(-50%, -50%); color: #d1d5db; text-align: center; font-size: 14px; }
 
 @media (width <= 900px) {
-  .preview-layout[data-preview-open="true"] .preview-chat-shell { width: 100%; }
   .attachment-preview { width: 100%; z-index: 60; }
-  .preview-resizer { display: none; }
 }
 
 @media (width <= 600px) {

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import ChatAttachmentCard from "@/components/chat/ChatAttachmentCard";
 import ChatAttachmentRail from "@/components/chat/ChatAttachmentRail";
 import type { ChatAttachment, ChatMessage } from "@/types/chat";
-import { isImageAttachment, MAX_ATTACHMENT_SIZE, MAX_CHAT_ATTACHMENTS, prepareAttachment } from "@/utils/attachments";
+import { getPastedAttachments, isImageAttachment, MAX_ATTACHMENT_SIZE, MAX_CHAT_ATTACHMENTS, prepareAttachment } from "@/utils/attachments";
 import { releaseAttachmentFile, retainAttachmentFile } from "@/utils/attachmentFiles";
 
 type DraftAttachment = ChatAttachment & { preparing?: boolean };
@@ -47,7 +47,7 @@ export default function ChatMessageEditor({ message, otherAttachmentCount, onSav
     };
   }, []);
 
-  function select(selected: FileList | null) {
+  function select(selected: FileList | File[] | null) {
     if (!selected?.length) return;
     const incoming = Array.from(selected);
     if (incoming.some((file) => file.size > MAX_ATTACHMENT_SIZE)) { toast.error("Each attachment must be 20 MB or smaller."); return; }
@@ -103,7 +103,12 @@ export default function ChatMessageEditor({ message, otherAttachmentCount, onSav
     <div className="message-editor-scroll">
       {files.length > 0 && <ChatAttachmentRail label="Edit attachments">{files.map((file) => <li key={file.id} className="min-w-0 max-w-full"><ChatAttachmentCard file={file} preparing={file.preparing} onRemove={() => remove(file.id)} /></li>)}</ChatAttachmentRail>}
       <label className="sr-only" htmlFor={`edit-${message.id}`}>Edit your message</label>
-      <textarea ref={textarea} id={`edit-${message.id}`} value={text} onChange={(event) => setText(event.target.value)} maxLength={20000} rows={1} placeholder="Edit your message" className="message-editor-input" />
+      <textarea ref={textarea} id={`edit-${message.id}`} value={text} onChange={(event) => setText(event.target.value)} onPaste={(event) => {
+        const incoming = getPastedAttachments(event.clipboardData);
+        if (!incoming) return;
+        event.preventDefault();
+        select(incoming);
+      }} maxLength={20000} rows={1} placeholder="Edit your message" className="message-editor-input" />
     </div>
     <div className="message-editor-footer">
       <button type="button" className="message-editor-attach" onClick={() => input.current?.click()}>Attach files</button>

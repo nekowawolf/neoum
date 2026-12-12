@@ -10,6 +10,7 @@ from uuid import uuid4
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 from app.context import build_system_prompt
 from app.database import database, now_iso
@@ -17,6 +18,7 @@ from app.services.models import fetch_models
 from app.schemas import ChatRequest
 from app.security import decrypt_api_key
 from app.services.agent import stream_agent
+from app.services.attachments import bind_attachments, message_content, validate_attachments, validate_context
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -55,7 +57,7 @@ def _upstream_error_message(error: Exception) -> str:
         if error.response.status_code == 429:
             return "The AI provider rate limit or account quota was reached. Try again later."
         if error.response.status_code in {400, 422}:
-            return "The AI provider rejected this chat request. If SSH connections are configured, choose a model that supports OpenAI-compatible tool calling."
+            return "The AI provider rejected this chat request. For images or scanned documents, choose a vision-capable model. For SSH connections, choose a model that supports tool calling. The provider may also impose a smaller file or context limit."
         return f"The AI provider returned HTTP {error.response.status_code}. Check its settings and retry."
     if isinstance(error, (json.JSONDecodeError, ValueError)):
         return "The AI provider returned an invalid streaming response. Check compatibility and retry."
@@ -71,6 +73,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
     model_provider_id, separator, provider_model_id = payload.model_id.partition(":")
 
     with database() as connection:
+        validate_attachments(connection, [str(item) for item in payload.attachment_ids], user_message_id, conversation_id)
         now = now_iso()
         connection.execute(
             """INSERT INTO conversations (id, title, title_state, created_at, updated_at)
@@ -102,6 +105,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
             )
             next_position += 1
 
+        bind_attachments(connection, [str(item) for item in payload.attachment_ids], user_message_id)
         assistant_row = connection.execute(
             "SELECT id, position FROM messages WHERE id = ? AND conversation_id = ? AND role = 'assistant'",
             (assistant_message_id, conversation_id),
@@ -119,7 +123,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
             "SELECT position FROM messages WHERE id = ?", (assistant_message_id,)
         ).fetchone()["position"]
         history_rows = connection.execute(
-            """SELECT role, content FROM messages WHERE conversation_id = ? AND id != ?
+            """SELECT id, role, content FROM messages WHERE conversation_id = ? AND id != ?
                AND position < ?
                ORDER BY position""",
             (conversation_id, assistant_message_id, assistant_position),
@@ -127,6 +131,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
         system_prompt = build_system_prompt(connection)
         tools_enabled = bool(connection.execute("SELECT 1 FROM remote_connections LIMIT 1").fetchone())
         connection.execute("UPDATE messages SET reasoning_effort = ? WHERE id IN (?, ?)", (payload.reasoning_effort or None, user_message_id, assistant_message_id))
+        history = [{"role": row["role"], "content": message_content(connection, row["id"], row["content"]) if row["role"] == "user" else row["content"]} for row in history_rows]
 
     if not separator or not model_provider_id or not provider_model_id:
         message = "Connect an AI provider in Settings to start chatting."
@@ -163,7 +168,8 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
                 raise HTTPException(status_code=422, detail="This model does not support that effort level. Select another effort and retry.")
             body["reasoning_effort"] = payload.reasoning_effort
         upstream_messages = [{"role": "system", "content": system_prompt}]
-        upstream_messages.extend({"role": row["role"], "content": row["content"]} for row in history_rows)
+        upstream_messages.extend(history)
+        validate_context(upstream_messages)
         body["messages"] = upstream_messages
         client: httpx.AsyncClient = request.app.state.http_client
     except HTTPException as error:
@@ -212,6 +218,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
 @router.post("")
 async def create_chat_completion(payload: ChatRequest, request: Request) -> StreamingResponse:
     """Stream model output and persist user and assistant messages to SQLite."""
+    await run_in_threadpool(_validate_chat_attachments, payload)
     return StreamingResponse(
         _stream_reply(request, payload),
         media_type="text/event-stream",
@@ -220,3 +227,16 @@ async def create_chat_completion(payload: ChatRequest, request: Request) -> Stre
             "X-Accel-Buffering": "no",
         },
     )
+
+
+def _validate_chat_attachments(payload: ChatRequest) -> None:
+    with database() as connection:
+        conversation_id = str(payload.conversation_id or "")
+        user_id, assistant_id = str(payload.user_message_id), str(payload.assistant_message_id)
+        if user_id == assistant_id:
+            raise HTTPException(status_code=422, detail="User and assistant messages must have different IDs.")
+        for message_id, role in ((user_id, "user"), (assistant_id, "assistant")):
+            row = connection.execute("SELECT conversation_id, role FROM messages WHERE id = ?", (message_id,)).fetchone()
+            if row and (row["conversation_id"] != conversation_id or row["role"] != role):
+                raise HTTPException(status_code=409, detail="This message ID is already in use.")
+        validate_attachments(connection, [str(item) for item in payload.attachment_ids], user_id, conversation_id)

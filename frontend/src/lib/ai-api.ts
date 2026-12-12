@@ -1,6 +1,7 @@
 "use client";
 
-import type { Conversation } from "@/types/chat";
+import type { ChatAttachment, Conversation } from "@/types/chat";
+import { getAttachmentFile } from "@/utils/attachmentFiles";
 
 export interface AIProvider {
   id: string;
@@ -86,7 +87,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init,
       signal: init?.signal ?? AbortSignal.timeout(path === "/api/models/test" ? 100_000 : 30_000),
       credentials: "include",
-      headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+      headers: { ...(typeof init?.body === "string" ? { "Content-Type": "application/json" } : {}), ...init?.headers },
       cache: "no-store",
     });
   } catch (cause) {
@@ -107,6 +108,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const aiApi = {
+  uploadAttachment: async (attachment: ChatAttachment, signal: AbortSignal) => {
+    if (attachment.stored) return attachment;
+    const file = getAttachmentFile(attachment.id);
+    if (!file) throw new Error(`The original file "${attachment.name}" is no longer available. Attach it again.`);
+    return request<ChatAttachment>(`/api/attachments/${encodeURIComponent(attachment.id)}?name=${encodeURIComponent(attachment.name)}`, {
+      method: "PUT", body: file, signal, headers: { "Content-Type": file.type || "application/octet-stream" },
+    });
+  },
+  getAttachment: async (attachment: ChatAttachment): Promise<File> => {
+    const response = await fetch(`${AI_BACKEND_URL}/api/attachments/${encodeURIComponent(attachment.id)}`, {
+      credentials: "include", cache: "no-store", signal: AbortSignal.timeout(30_000),
+    });
+    if (response.status === 401) window.dispatchEvent(new Event("neoum:authentication-required"));
+    if (!response.ok) throw new Error("The attachment could not be downloaded. Try again.");
+    return new File([await response.blob()], attachment.name, { type: attachment.mimeType || "application/octet-stream" });
+  },
   getAuthStatus: () => request<AuthStatus>("/api/auth/status"),
   refreshSession: () => request<{ ok: boolean }>("/api/auth/activity", { method: "POST" }),
   login: (password: string) => request<{ ok: boolean }>("/api/auth/login", { method: "POST", body: JSON.stringify({ password }) }),
@@ -137,11 +154,11 @@ export const aiApi = {
   deleteAllConversations: () => request<void>("/api/conversations", { method: "DELETE" }),
   updateConversation: (id: string, update: { title?: string; pinned?: boolean }) =>
     request<Conversation>(`/api/conversations/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(update) }),
-  editMessage: (conversationId: string, messageId: string, content: string, signal?: AbortSignal) =>
-    request<Conversation>(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`, { method: "PUT", body: JSON.stringify({ content }), signal }),
+  editMessage: (conversationId: string, messageId: string, content: string, attachmentIds: string[], signal?: AbortSignal) =>
+    request<Conversation>(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`, { method: "PUT", body: JSON.stringify({ content, attachmentIds }), signal }),
   generateTitle: (conversationId: string, modelId: string) =>
     request<{ title: string }>(`/api/conversations/${encodeURIComponent(conversationId)}/title`, { method: "POST", body: JSON.stringify({ modelId }) }),
-  sendMessage: async (input: { conversationId: string | null; userMessageId: string; assistantMessageId: string; content: string; modelId: string; reasoningEffort: string }, signal: AbortSignal) => {
+  sendMessage: async (input: { conversationId: string | null; userMessageId: string; assistantMessageId: string; content: string; attachmentIds: string[]; modelId: string; reasoningEffort: string }, signal: AbortSignal) => {
     const response = await fetch(`${AI_BACKEND_URL}/api/chat`, {
       method: "POST",
       credentials: "include",

@@ -39,6 +39,7 @@ export default function ChatSidebar({ open, onClose, conversations, activeId, on
   useEffect(() => {
     if (!open) return;
     function dismiss(event: KeyboardEvent) {
+      if (document.querySelector('#attachment-preview[aria-modal="true"]:not([aria-hidden="true"])')) return;
       if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("dialog[open]")) {
         onClose();
         Array.from(document.querySelectorAll<HTMLButtonElement>('.workspace-header button[aria-controls="chat-history"]')).find((button) => button.offsetParent !== null)?.focus();

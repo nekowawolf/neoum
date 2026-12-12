@@ -1,14 +1,16 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { BsFiletypeCsv, BsFiletypeDocx, BsFiletypeJson, BsFiletypeMp3, BsFiletypeMp4, BsFiletypePdf, BsFiletypePptx, BsFiletypeTxt } from "react-icons/bs";
 import { FiX } from "react-icons/fi";
 import { GoFileCode, GoFileZip } from "react-icons/go";
 import { LuFileQuestion } from "react-icons/lu";
 import NeoumLoading from "@/components/ui/neoumloading";
-import { useAttachmentPreview } from "@/components/chat/AttachmentPreviewProvider";
+import { useAttachmentPreview, useAttachmentPreviewId } from "@/components/chat/AttachmentPreviewProvider";
 import type { ChatAttachment } from "@/types/chat";
 import { formatFileSize, getAttachmentKind, getFileExtension, isImageAttachment } from "@/utils/attachments";
+import { aiApi } from "@/lib/ai-api";
+import { getAttachmentFile, retainAttachmentFile } from "@/utils/attachmentFiles";
 
 const FILE_ICONS = {
   docx: BsFiletypeDocx, pptx: BsFiletypePptx, csv: BsFiletypeCsv, code: GoFileCode,
@@ -24,10 +26,27 @@ interface ChatAttachmentCardProps {
   onRemove?: () => void;
 }
 
-export default function ChatAttachmentCard({ file, preparing = false, sent = false, compact = false, onRemove }: ChatAttachmentCardProps) {
+export default function ChatAttachmentCard({ file: attachment, preparing = false, sent = false, compact = false, onRemove }: ChatAttachmentCardProps) {
   const openPreview = useAttachmentPreview();
+  const previewOpen = useAttachmentPreviewId() === attachment.id;
+  const [storedPreview, setStoredPreview] = useState<{ id: string; url: string } | null>(null);
+  const file = storedPreview?.id === attachment.id && !attachment.previewUrl ? { ...attachment, previewUrl: storedPreview.url } : attachment;
   const [failedPreview, setFailedPreview] = useState<string | null>(null);
   const [decodedPreview, setDecodedPreview] = useState<{ url: string; width: number; height: number } | null>(null);
+  const { id, name, size, mimeType, stored, previewUrl } = attachment;
+  useEffect(() => {
+    if (!stored || previewUrl || !isImageAttachment({ name, mimeType })) return;
+    let active = true;
+    let url: string | undefined;
+    void (async () => {
+      const original = getAttachmentFile(id) ?? await aiApi.getAttachment({ id, name, size, mimeType, stored });
+      if (!active) return;
+      retainAttachmentFile(id, original);
+      url = URL.createObjectURL(original);
+      setStoredPreview({ id, url });
+    })().catch(() => { /* Keep the file card usable when an image thumbnail cannot be restored. */ });
+    return () => { active = false; if (url) URL.revokeObjectURL(url); };
+  }, [id, name, size, mimeType, stored, previewUrl]);
   useLayoutEffect(() => {
     if (compact || !file.previewUrl || (file.previewWidth && file.previewHeight)) return;
     const image = new Image();
@@ -64,7 +83,7 @@ export default function ChatAttachmentCard({ file, preparing = false, sent = fal
         </>
       )}
       {isImage && preparing && <span className="absolute inset-0 grid place-items-center bg-[var(--overlay-bg)]"><NeoumLoading size={24} label={`Preparing ${file.name}`} /></span>}
-      <button type="button" disabled={preparing} aria-label={`Preview ${file.name}`} className="attachment-preview-trigger absolute inset-0 rounded-[inherit] focus-visible:outline-2 focus-visible:outline-send" onClick={() => openPreview(file)} />
+      <button type="button" disabled={preparing} aria-label={`${previewOpen ? "Close preview for" : "Preview"} ${file.name}`} aria-expanded={previewOpen} aria-controls={previewOpen ? "attachment-preview" : undefined} className="attachment-preview-trigger absolute inset-0 rounded-[inherit] focus-visible:outline-2 focus-visible:outline-send" onClick={() => openPreview(file)} />
       {onRemove && <button type="button" className="pointer-events-none absolute top-1 right-1 z-1 inline-flex size-5 items-center justify-center rounded-full border border-solid border-divider bg-primary text-xs text-background opacity-0 transition-opacity group-hover/attachment:pointer-events-auto group-hover/attachment:opacity-100 group-focus-within/attachment:pointer-events-auto group-focus-within/attachment:opacity-100 hover:bg-primary/85 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100" aria-label={`Remove ${file.name}`} onClick={onRemove}><FiX aria-hidden="true" /></button>}
     </div>
   );

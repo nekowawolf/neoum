@@ -289,7 +289,7 @@ export function useConversations() {
     } : chat));
     if (realAI) {
       startRemoteReply(conversationId, prompt, crypto.randomUUID(), messageId, async (signal) => {
-        await aiApi.editMessage(conversationId, messageId, prompt.content, signal);
+        await aiApi.editMessage(conversationId, messageId, prompt.content, prompt.attachments.map((file) => file.id), signal);
       });
       return;
     }
@@ -308,7 +308,7 @@ export function useConversations() {
       reasoning: "",
       startedAt: Date.now(),
     };
-    const request = { conversationId, userMessageId, assistantMessageId: assistantId, content: prompt.content.trim(), modelId: prompt.model || "", reasoningEffort: prompt.thinking || "" };
+    const request = { conversationId, userMessageId, assistantMessageId: assistantId, content: prompt.content.trim(), attachmentIds: prompt.attachments.map((file) => file.id), modelId: prompt.model || "", reasoningEffort: prompt.thinking || "" };
     remoteControllers.current.get(conversationId)?.abort();
     remoteControllers.current.set(conversationId, controller);
     runningReplies.current.set(conversationId, { reply, startedAt: Date.now() });
@@ -326,8 +326,14 @@ export function useConversations() {
         if (!prompt.model && prompt.attachments.length > 0) {
           throw new Error("Connect an AI provider in Settings to start chatting.");
         }
-        if (prompt.attachments.length > 0) {
-          throw new Error("File attachments are not supported by the connected AI yet. Remove the attachments and send your message again.");
+        for (const file of prompt.attachments) {
+          controller.signal.throwIfAborted();
+          await aiApi.uploadAttachment(file, controller.signal);
+          setConversations((current) => current.map((chat) => chat.id === conversationId ? {
+            ...chat, messages: chat.messages.map((message) => message.id === userMessageId ? {
+              ...message, attachments: message.attachments.map((attachment) => attachment.id === file.id ? { ...attachment, stored: true } : attachment),
+            } : message),
+          } : chat));
         }
         await prepare?.(controller.signal);
         controller.signal.throwIfAborted();
