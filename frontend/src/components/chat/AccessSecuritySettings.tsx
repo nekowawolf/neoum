@@ -107,7 +107,7 @@ export default function AccessSecuritySettings({ authEnabled, defaultPassword, o
     <form onSubmit={(event) => void updatePassword(event)} className="space-y-4 border-t border-solid border-divider pt-5">
       <div>
         <h4 className="text-sm text-secondary">Change password</h4>
-        {(!backendEnabled || (settings ? !settings.passwordChanged : defaultPassword)) && <p className="mt-2 text-xs leading-5 text-muted">The default password on first launch is <span className="font-medium text-secondary">1212</span>. Change it before hosting publicly.</p>}
+        {(!backendEnabled || (settings ? !settings.passwordChanged : !loading && defaultPassword)) && <p className="mt-2 text-xs leading-5 text-muted">The default password on first launch is <span className="font-medium text-secondary">1212</span>. Change it before hosting publicly.</p>}
       </div>
       <label className="block text-xs text-secondary">Current password<input required disabled={!settings || savingPassword} type="password" autoComplete="current-password" minLength={1} maxLength={256} value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} placeholder="Enter your current password" className={INPUT_CLASS} /></label>
       <label className="block text-xs text-secondary">New password<input required type="password" autoComplete="new-password" minLength={4} maxLength={256} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="At least 4 characters" className={INPUT_CLASS} /></label>

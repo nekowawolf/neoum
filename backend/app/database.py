@@ -1,9 +1,9 @@
 """Small SQLite access layer with explicit connections and foreign keys."""
 
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from typing import Iterator
 
 from app.config import get_settings
 
@@ -116,6 +116,18 @@ def initialize_database() -> None:
                 created_at TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS attachments_by_message ON attachments(message_id);
+            CREATE TABLE IF NOT EXISTS permission_requests (
+                id TEXT PRIMARY KEY,
+                message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+                connection_id TEXT NOT NULL,
+                connection_name TEXT NOT NULL,
+                command TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'approved', 'rejected', 'expired', 'cancelled')),
+                expires_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS permissions_by_message ON permission_requests(message_id);
             CREATE INDEX IF NOT EXISTS conversations_by_updated_at
                 ON conversations(updated_at DESC);
             """
@@ -140,6 +152,10 @@ def initialize_database() -> None:
         from app.auth import ensure_auth_settings
 
         ensure_auth_settings(connection)
+        connection.execute(
+            "INSERT INTO settings (key, value) VALUES ('permission_mode', 'ask') "
+            "ON CONFLICT(key) DO NOTHING"
+        )
         if not connection.execute("SELECT 1 FROM settings WHERE key = 'default_provider_id'").fetchone():
             provider = connection.execute("SELECT id FROM providers WHERE active = 1 ORDER BY created_at LIMIT 1").fetchone()
             if provider:
@@ -176,6 +192,14 @@ def row_to_conversation(connection: sqlite3.Connection, row: sqlite3.Row) -> dic
                     )
                 ],
                 "model": message["model_id"],
+                "permissions": [
+                    {"id": item["id"], "connectionId": item["connection_id"],
+                     "connectionName": item["connection_name"], "command": item["command"],
+                     "reason": item["reason"], "status": item["status"], "expiresAt": item["expires_at"]}
+                    for item in connection.execute(
+                        "SELECT * FROM permission_requests WHERE message_id = ? ORDER BY rowid", (message["id"],),
+                    )
+                ],
                 "thinking": message["reasoning_effort"],
                 "reasoning": message["reasoning"],
                 "elapsedMs": message["elapsed_ms"],

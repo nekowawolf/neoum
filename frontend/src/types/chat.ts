@@ -9,11 +9,22 @@ export interface ChatAttachment {
   stored?: boolean;
 }
 
+export interface ChatPermission {
+  id: string;
+  connectionId: string;
+  connectionName: string;
+  command: string;
+  reason: string;
+  status: "pending" | "approved" | "rejected" | "expired" | "cancelled";
+  expiresAt: number;
+}
+
 export interface ChatMessage {
   id: string;
   role?: "user" | "assistant";
   content: string;
   attachments: ChatAttachment[];
+  permissions?: ChatPermission[];
   model?: string;
   thinking?: ThinkingLevel;
   reasoning?: string;

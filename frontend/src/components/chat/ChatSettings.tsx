@@ -15,6 +15,7 @@ import RemoteConnectionsSettings from "@/components/chat/RemoteConnectionsSettin
 import { isRealAIEnabled } from "@/lib/ai-api";
 import type { AIProvider } from "@/lib/ai-api";
 import AccessSecuritySettings from "@/components/chat/AccessSecuritySettings";
+import PermissionSettings from "@/components/chat/PermissionSettings";
 
 interface ChatSettingsProps {
   onClose: () => void;
@@ -58,10 +59,16 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats, providers
   const { theme, setTheme } = useTheme();
   const realAI = isRealAIEnabled();
   const [section, setSection] = useState<(typeof SETTINGS_SECTIONS)[number]["id"]>("appearance");
+  const [visitedSections, setVisitedSections] = useState<Set<(typeof SETTINGS_SECTIONS)[number]["id"]>>(() => new Set(["appearance"]));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const activeSection = SETTINGS_SECTIONS.find((item) => item.id === section)!;
   const SectionIcon = activeSection.icon;
+
+  function selectSection(next: typeof section) {
+    setVisitedSections(current => current.has(next) ? current : new Set([...current, next]));
+    setSection(next);
+  }
 
   function cancelDelete() {
     setConfirmDelete(false);
@@ -90,7 +97,7 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats, providers
     }>
       <div data-settings-layout className="grid min-h-0 flex-auto grid-cols-[210px_minmax(0,1fr)] gap-6 px-5 pt-2 pb-5 mobile:grid-cols-[minmax(0,1fr)] mobile:grid-rows-[auto_minmax(0,1fr)] mobile:gap-4 mobile:px-3 mobile:pt-1 mobile:pb-3">
         <nav className="flex min-h-0 flex-col gap-1.5 overflow-y-auto mobile:min-w-0 mobile:flex-row mobile:overflow-x-auto mobile:overflow-y-hidden mobile:overscroll-x-contain mobile:border-b mobile:border-solid mobile:border-divider mobile:pb-3 mobile:[scrollbar-width:none] mobile:[&::-webkit-scrollbar]:hidden" aria-label="Settings sections">
-          {SETTINGS_SECTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" className="settings-nav-button flex shrink-0 items-center gap-2.5 rounded-[13px] px-3.5 py-[13px] text-left text-[14px] hover:bg-hover aria-pressed:bg-sidebar-active mobile:min-h-11 mobile:flex-none mobile:justify-center mobile:px-2 mobile:py-2.5 mobile:text-[13px] mobile:whitespace-nowrap" aria-pressed={section === id} onClick={() => setSection(id)}><Icon aria-hidden="true" />{label}</button>)}
+          {SETTINGS_SECTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" className="settings-nav-button flex shrink-0 items-center gap-2.5 rounded-[13px] px-3.5 py-[13px] text-left text-[14px] hover:bg-hover aria-pressed:bg-sidebar-active mobile:min-h-11 mobile:flex-none mobile:justify-center mobile:px-2 mobile:py-2.5 mobile:text-[13px] mobile:whitespace-nowrap" aria-pressed={section === id} onClick={() => selectSection(id)}><Icon aria-hidden="true" />{label}</button>)}
         </nav>
         <div className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl px-2 pt-1.5 pb-3 [scrollbar-gutter:stable] mobile:px-1">
           {section === "appearance" && <section aria-label="Appearance">
@@ -129,10 +136,14 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats, providers
             <p className="text-secondary text-sm leading-6">Neoum is an open-source AI workspace that brings conversations, knowledge, and autonomous agents together. Connect your preferred AI models to research, create, and automate everyday work in a flexible, local-first environment.</p>
             <a href="https://github.com/nekowawolf/neoum" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-solid border-divider px-5 py-2 text-[14px] hover:bg-hover" aria-label="View Neoum on GitHub (opens in a new tab)"><FaGithub aria-hidden="true" className="text-base" />View on GitHub</a>
           </section>}
-          {section === "ai-providers" && <AIProvidersSettings demo={!realAI} providers={providers} loading={providersLoading} error={providersError} onAdd={onAddProvider} onDelete={onDeleteProvider} onToggle={onToggleProvider} onDefault={onDefaultProvider} />}
-          {section === "remote-connections" && <RemoteConnectionsSettings demo={!realAI} />}
-          {section === "access-security" && <AccessSecuritySettings authEnabled={authEnabled} defaultPassword={defaultPassword} onAutoLockDaysChange={onAutoLockDaysChange} onPasswordChanged={onPasswordChanged} onLogout={onLogout} loggingOut={loggingOut} />}
-          {section !== "appearance" && section !== "data" && section !== "about" && section !== "ai-providers" && section !== "remote-connections" && section !== "access-security" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
+          {/* Preserve loaded values and in-flight saves while switching sections.
+              Lazy mounting avoids fetching unused settings or retaining secrets
+              beyond the lifetime of this dialog. */}
+          {visitedSections.has("ai-providers") && <div hidden={section !== "ai-providers"}><AIProvidersSettings demo={!realAI} providers={providers} loading={providersLoading} error={providersError} onAdd={onAddProvider} onDelete={onDeleteProvider} onToggle={onToggleProvider} onDefault={onDefaultProvider} /></div>}
+          {visitedSections.has("remote-connections") && <div hidden={section !== "remote-connections"}><RemoteConnectionsSettings demo={!realAI} /></div>}
+          {visitedSections.has("permission") && <div hidden={section !== "permission"}><PermissionSettings /></div>}
+          {visitedSections.has("access-security") && <div hidden={section !== "access-security"}><AccessSecuritySettings authEnabled={authEnabled} defaultPassword={defaultPassword} onAutoLockDaysChange={onAutoLockDaysChange} onPasswordChanged={onPasswordChanged} onLogout={onLogout} loggingOut={loggingOut} /></div>}
+          {section !== "appearance" && section !== "data" && section !== "about" && section !== "ai-providers" && section !== "remote-connections" && section !== "access-security" && section !== "permission" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
             <SectionIcon aria-hidden="true" className="text-secondary text-3xl" />
             <h3 className="text-base font-medium">{activeSection.label}</h3>
             <p className="text-secondary text-sm">Coming soon</p>

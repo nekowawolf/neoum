@@ -1,13 +1,23 @@
 """Stream provider replies across bounded file-generation and SSH tool rounds."""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 
 import httpx
+from fastapi import HTTPException
 from starlette.concurrency import run_in_threadpool
 
+from app.database import database
 from app.services.generated_files import FILE_TOOL, FileRequest, store_generated_file
-from app.services.remote_tools import TOOLS, execute_tool
+from app.services.permissions import (
+    cancel_permission,
+    create_permission,
+    get_permission,
+    get_permission_mode,
+    wait_for_permission,
+)
+from app.services.remote_tools import TOOLS, AgentRemoteCommand, execute_tool
 
 MAX_TOOL_ROUNDS = 8
 MAX_TOOL_CALLS = 12
@@ -21,7 +31,7 @@ def _text(value: object) -> str:
     return ""
 
 
-async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: dict, timeout: httpx.Timeout, tools_enabled: bool, message_id: str | None = None) -> AsyncIterator[dict]:
+async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: dict, timeout: httpx.Timeout, tools_enabled: bool, message_id: str | None = None, permission_mode: str = "ask") -> AsyncIterator[dict]:
     """Accumulate streamed function arguments, execute them, then resume model output."""
     total_calls = 0
     available_tools = ([FILE_TOOL] if message_id else []) + (TOOLS if tools_enabled else [])
@@ -43,7 +53,7 @@ async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: 
                         "Answer ordinary questions normally. If a downloadable document is requested, "
                         "explain that a tool-capable model is required; never invent a file or download URL."
                     )}]}
-                    async for event in stream_agent(client, url, api_key, fallback, timeout, False):
+                    async for event in stream_agent(client, url, api_key, fallback, timeout, False, permission_mode=permission_mode):
                         yield event
                     return
             upstream.raise_for_status()
@@ -112,7 +122,56 @@ async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: 
                     result = {"attachment": attachment, "message": "File created. Its attachment card is already visible. For a file-only request, finish without additional text. Do not repeat the filename, contents, success announcement, preview/download instructions or links. Only add text if the user also requested an explanation."}
                     yield {"type": "attachment", "attachment": attachment}
             elif tools_enabled and len(function["arguments"]) <= 65536:
-                result = await execute_tool(function["name"], function["arguments"])
+                if function["name"] == "run_remote_command" and (permission_mode != "full_access" or get_permission_mode() != "full_access"):
+                    try:
+                        command = AgentRemoteCommand.model_validate_json(function["arguments"])
+                    except ValueError:
+                        result = {"error": "Invalid remote command arguments. Assess the entire action and supply risk (safe or risky) and a non-empty riskReason. No command was executed."}
+                        body["messages"].append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
+                        continue
+                    if command.risk == "risky":
+                        if not message_id:
+                            raise ValueError("Approval requires a durable assistant message")
+                        try:
+                            permission = create_permission(message_id, command.connection_id, command.command, command.risk_reason)
+                        except HTTPException:
+                            result = {"error": "The SSH connection is unavailable or disabled."}
+                            body["messages"].append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
+                            continue
+                        with database() as connection:
+                            remote_version = connection.execute("SELECT updated_at FROM remote_connections WHERE id = ?", (command.connection_id,)).fetchone()[0]
+                        request_id = permission["id"]
+                        waiter = None
+                        try:
+                            yield {"type": "permission_request", "permission": permission}
+                            waiter = asyncio.create_task(wait_for_permission(request_id))
+                            while not waiter.done():
+                                await asyncio.wait({waiter}, timeout=10)
+                                if not waiter.done():
+                                    yield {"type": "heartbeat"}
+                            decision = await waiter
+                        finally:
+                            if waiter is not None and not waiter.done():
+                                waiter.cancel()
+                                await asyncio.gather(waiter, return_exceptions=True)
+                            cancel_permission(request_id)
+                        yield {"type": "permission_result", "permission": get_permission(request_id)}
+                        if decision != "approved":
+                            message = "Approval timed out after 10 minutes. The action was automatically rejected and this task was stopped." if decision == "expired" else "The action was rejected or cancelled. This task was stopped without running the command."
+                            yield {"type": "delta", "text": f"\n\n{message}"}
+                            yield {"type": "finish", "finished": True}
+                            return
+                        with database() as connection:
+                            current = connection.execute("SELECT updated_at, active FROM remote_connections WHERE id = ?", (command.connection_id,)).fetchone()
+                        if not current or not current["active"] or current["updated_at"] != remote_version:
+                            yield {"type": "delta", "text": "\n\nThe SSH connection changed after approval. The command was not executed. Retry to request fresh approval."}
+                            yield {"type": "finish", "finished": True}
+                            return
+                        result = await execute_tool(function["name"], function["arguments"])
+                    else:
+                        result = await execute_tool(function["name"], function["arguments"])
+                else:
+                    result = await execute_tool(function["name"], function["arguments"])
             else:
                 result = {"error": "This tool is not available."}
             body["messages"].append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result, ensure_ascii=False)})

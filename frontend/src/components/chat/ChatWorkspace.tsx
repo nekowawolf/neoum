@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion, MotionConfig, useReducedMotion } from "framer-motion";
 import Header from "@/components/Header";
 import ChatWelcomeHeading from "@/components/chat/ChatWelcomeHeading";
@@ -13,7 +13,7 @@ import AttachmentPreviewProvider from "@/components/chat/AttachmentPreviewProvid
 import NeoumLoading from "@/components/ui/neoumloading";
 import { useConversations } from "@/hooks/useConversations";
 import { useTheme } from "@/hooks/useTheme";
-import { useStoredState } from "@/hooks/useStoredState";
+import { isPageReload, useReloadState } from "@/hooks/useReloadState";
 import { useAIProviders } from "@/hooks/useAIProviders";
 import { isRealAIEnabled } from "@/lib/ai-api";
 import { selectedEffort } from "@/lib/ai-options";
@@ -47,7 +47,7 @@ function ReadyChatWorkspace({ chatState, authEnabled = false, defaultPassword = 
   const aiProviders = useAIProviders();
   const realAI = isRealAIEnabled();
   useTheme();
-  const [sidebarOpen, setSidebarOpen] = useStoredState("neoum-sidebar-open", false, (value): value is boolean => typeof value === "boolean");
+  const [sidebarOpen, setSidebarOpen] = useReloadState("neoum-sidebar-open", false, (value): value is boolean => typeof value === "boolean");
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [model, setModel] = useState<string>(CHAT_MODELS[0].id);
@@ -58,6 +58,8 @@ function ReadyChatWorkspace({ chatState, authEnabled = false, defaultPassword = 
   const reduceMotion = useReducedMotion();
   const hasMessages = Boolean(activeChat?.messages.length);
   const previousChatRef = useRef<string | null>(null);
+  const initialScroll = useRef(true);
+  const scrollSignature = useRef("");
   const activeModel = realAI && !aiProviders.models.some((item) => item.id === model)
     ? aiProviders.defaultModelId || aiProviders.models[0]?.id || ""
     : model;
@@ -105,13 +107,38 @@ function ReadyChatWorkspace({ chatState, authEnabled = false, defaultPassword = 
   useLayoutEffect(() => {
     const changedConversation = previousChatRef.current !== activeId;
     previousChatRef.current = activeId;
-    if (changedConversation) window.scrollTo({ top: activeId ? document.documentElement.scrollHeight : 0, behavior: "instant" });
+    if (changedConversation && !initialScroll.current) window.scrollTo({ top: activeId ? document.documentElement.scrollHeight : 0, behavior: "instant" });
   }, [activeId]);
 
   useLayoutEffect(() => {
-    if (!activeId) return;
-    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+    const signature = JSON.stringify([activeId, activeChat?.messages.length, replyStage?.phase]);
+    if (scrollSignature.current === signature) return;
+    scrollSignature.current = signature;
+    let restored: number | null = null;
+    if (initialScroll.current && activeId && isPageReload()) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem("neoum-chat-scroll") ?? "null");
+        if (saved?.id === activeId && Number.isFinite(saved.y) && saved.y >= 0) restored = saved.y;
+      } catch { /* Fall back to the conversation's latest message. */ }
+    }
+    initialScroll.current = false;
+    window.scrollTo({ top: activeId ? restored ?? document.documentElement.scrollHeight : 0, behavior: "instant" });
   }, [activeId, activeChat?.messages.length, replyStage?.phase]);
+
+  useEffect(() => {
+    const previous = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    const save = () => {
+      try { sessionStorage.setItem("neoum-chat-scroll", JSON.stringify({ id: activeId, y: window.scrollY })); } catch { /* Optional tab state. */ }
+    };
+    window.addEventListener("scroll", save, { passive: true });
+    window.addEventListener("pagehide", save);
+    return () => {
+      window.removeEventListener("scroll", save);
+      window.removeEventListener("pagehide", save);
+      window.history.scrollRestoration = previous;
+    };
+  }, [activeId]);
 
   return (
     <MotionConfig reducedMotion="user">

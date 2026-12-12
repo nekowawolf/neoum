@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChatAttachment, Conversation } from "@/types/chat";
+import type { ChatAttachment, ChatPermission, Conversation } from "@/types/chat";
 import { getAttachmentFile } from "@/utils/attachmentFiles";
 
 export interface AIProvider {
@@ -108,6 +108,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const aiApi = {
+  getPermissionSettings: () => request<{ mode: "ask" | "full_access" }>("/api/permissions/settings"),
+  updatePermissionSettings: (mode: "ask" | "full_access") => request<{ mode: "ask" | "full_access" }>("/api/permissions/settings", { method: "PATCH", body: JSON.stringify({ mode }) }),
+  getPermission: (id: string) => request<ChatPermission>(`/api/permissions/${encodeURIComponent(id)}`),
+  decidePermission: (id: string, decision: "approved" | "rejected") => request<ChatPermission>(`/api/permissions/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ decision }) }),
   uploadAttachment: async (attachment: ChatAttachment, signal: AbortSignal) => {
     if (attachment.stored) return attachment;
     const file = getAttachmentFile(attachment.id);

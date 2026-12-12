@@ -25,6 +25,7 @@ from app.services.attachments import (
 )
 from app.services.generated_files import extract_large_code
 from app.services.models import fetch_models
+from app.services.permissions import get_permission_mode
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -130,6 +131,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
         ).fetchone()["position"]
         # Regeneration replaces previous assistant files as well as its text.
         connection.execute("DELETE FROM attachments WHERE message_id = ?", (assistant_message_id,))
+        connection.execute("DELETE FROM permission_requests WHERE message_id = ?", (assistant_message_id,))
         history_rows = connection.execute(
             """SELECT id, role, content FROM messages WHERE conversation_id = ? AND id != ?
                AND position < ?
@@ -137,6 +139,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
             (conversation_id, assistant_message_id, assistant_position),
         ).fetchall()
         system_prompt = build_system_prompt(connection)
+        permission_mode = get_permission_mode(connection)
         tools_enabled = bool(connection.execute("SELECT 1 FROM remote_connections LIMIT 1").fetchone())
         connection.execute("UPDATE messages SET reasoning_effort = ? WHERE id IN (?, ?)", (payload.reasoning_effort or None, user_message_id, assistant_message_id))
         history = [{"role": row["role"], "content": message_content(connection, row["id"], row["content"])} for row in history_rows]
@@ -197,7 +200,7 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
     finished = False
     yield _event("start", conversationId=conversation_id, assistantMessageId=assistant_message_id)
     try:
-        async for event in stream_agent(client, f"{provider['base_url']}/chat/completions", api_key, body, CHAT_TIMEOUT, tools_enabled, assistant_message_id):
+        async for event in stream_agent(client, f"{provider['base_url']}/chat/completions", api_key, body, CHAT_TIMEOUT, tools_enabled, assistant_message_id, permission_mode):
             event_type = event.pop("type")
             if event_type == "finish":
                 finished = event["finished"]
@@ -207,6 +210,10 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
             elif event_type == "delta":
                 response_text += event["text"]
                 yield _event("delta", **event)
+            elif event_type == "permission_request":
+                # Preserve the answer leading up to a pause for history/reload.
+                _update_assistant(assistant_message_id, response_text, "complete", reasoning_text)
+                yield _event(event_type, **event)
             else:
                 yield _event(event_type, **event)
         if finished:
@@ -227,6 +234,14 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
         elapsed_ms = max(0, round((monotonic() - started_at) * 1000))
         _update_assistant(assistant_message_id, content, "error", reasoning_text, elapsed_ms)
         yield _event("error", message=message, conversationId=conversation_id, elapsedMs=elapsed_ms)
+    finally:
+        # Also invalidate a request if the outer SSE generator disconnects while
+        # its child agent is suspended at a yield (before its waiter starts).
+        with database() as connection:
+            connection.execute(
+                "UPDATE permission_requests SET status = 'cancelled' WHERE message_id = ? AND status = 'pending'",
+                (assistant_message_id,),
+            )
 
 
 @router.post("")

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.database import database, get_conversation, now_iso
 from app.schemas import ConversationMessageUpdate, DefaultModelRequest
 from app.services.attachments import bind_attachments, validate_attachments
+from app.services.permissions import expire_permissions
 from app.services.titles import generate_conversation_title
 
 router = APIRouter(prefix="/api/conversations", tags=["conversations"])
@@ -34,6 +35,7 @@ def _require_conversation(connection: sqlite3.Connection, conversation_id: str) 
 def list_conversations() -> list[dict]:
     """Return durable conversations in sidebar order."""
     with database() as connection:
+        expire_permissions(connection)
         rows = connection.execute(
             """SELECT id, title, pinned, updated_at FROM conversations
                ORDER BY pinned DESC, updated_at DESC"""

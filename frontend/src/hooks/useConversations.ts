@@ -6,9 +6,9 @@ import { normalizeThinking } from "@/constants/models";
 import { isStoredImagePreview } from "@/utils/attachments";
 import { releaseAttachmentFile } from "@/utils/attachmentFiles";
 import { getReplyRevealDuration, REPLY_THINKING_MS } from "@/utils/replay";
-import type { ChatAttachment, ChatMessage, Conversation } from "@/types/chat";
+import type { ChatAttachment, ChatMessage, ChatPermission, Conversation } from "@/types/chat";
 import { aiApi, isRealAIEnabled, readSseEvent } from "@/lib/ai-api";
-import { useStoredState } from "@/hooks/useStoredState";
+import { useReloadState } from "@/hooks/useReloadState";
 
 const STORAGE_KEY = "neoum-conversations";
 const subscribeToHydration = () => () => {};
@@ -52,7 +52,7 @@ export function useConversations() {
   // Stored history is revealed only after the server markup has hydrated.
   const hydrated = useSyncExternalStore(subscribeToHydration, clientSnapshot, serverSnapshot);
   const [conversations, setConversations] = useState<Conversation[]>(() => realAI ? [] : readConversations());
-  const [selectedId, setActiveId] = useStoredState<string | null>(`neoum-active-chat-${realAI ? "remote" : "local"}`, null, (value): value is string | null => value === null || typeof value === "string");
+  const [selectedId, setActiveId] = useReloadState<string | null>(`neoum-active-chat-${realAI ? "remote" : "local"}`, null, (value): value is string | null => value === null || typeof value === "string");
   const [pendingIds, setPendingIds] = useState<string[]>([]);
   const [replyStages, setReplyStages] = useState<Record<string, { messageId: string; phase: "thinking" | "revealing" }>>({});
   const replyTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -161,7 +161,12 @@ export function useConversations() {
     if (!running) return;
     const remoteController = remoteControllers.current.get(activeId);
     if (remoteController) {
-      const stopped = { ...running.reply, stopped: true, elapsedMs: running.reply.startedAt ? Math.max(0, Date.now() - running.reply.startedAt) : undefined };
+      const permissions = running.reply.permissions?.map(permission => {
+        if (permission.status !== "pending") return permission;
+        void aiApi.decidePermission(permission.id, "rejected").catch(() => { /* Stream cancellation also invalidates pending requests. */ });
+        return { ...permission, status: "cancelled" as const };
+      });
+      const stopped = { ...running.reply, permissions, stopped: true, elapsedMs: running.reply.startedAt ? Math.max(0, Date.now() - running.reply.startedAt) : undefined };
       remoteController.abort();
       finishReply(activeId);
       setConversations((current) => current.map((chat) => chat.id === activeId ? {
@@ -364,7 +369,14 @@ export function useConversations() {
 
         const applyEvent = (event: ReturnType<typeof readSseEvent>) => {
           if (!event) return;
-          if (event.type === "attachment" && event.attachment && typeof event.attachment === "object") {
+          if ((event.type === "permission_request" || event.type === "permission_result") && event.permission && typeof event.permission === "object") {
+            const permission = event.permission as ChatPermission;
+            if (typeof permission.id !== "string" || typeof permission.command !== "string" || typeof permission.connectionName !== "string" || typeof permission.reason !== "string" || !Number.isFinite(permission.expiresAt) || !["pending", "approved", "rejected", "expired", "cancelled"].includes(permission.status)) return;
+            reply.permissions = [...(reply.permissions ?? []).filter(item => item.id !== permission.id), permission];
+            if (event.type === "permission_request") reply.reasoning = `${reply.reasoning || ""}\n\nWaiting for approval…\n\n`;
+            setConversations(current => current.map(chat => chat.id === conversationId ? { ...chat, messages: chat.messages.map(message => message.id === assistantId ? { ...reply } : message) } : chat));
+            setReplyStages(current => ({ ...current, [conversationId]: { messageId: assistantId, phase: "revealing" } }));
+          } else if (event.type === "attachment" && event.attachment && typeof event.attachment === "object") {
             const attachment = event.attachment as ChatAttachment;
             if (typeof attachment.id !== "string" || typeof attachment.name !== "string" || !Number.isFinite(attachment.size) || attachment.size < 0) return;
             reply.attachments = [...reply.attachments.filter((file) => file.id !== attachment.id), { ...attachment, stored: true }];
@@ -390,7 +402,7 @@ export function useConversations() {
             } : chat));
             runningReplies.current.set(conversationId, { reply, startedAt: reply.startedAt });
           } else if (event.type === "tool" && event.status === "running" && typeof event.name === "string") {
-            const toolLabels: Record<string, string> = { create_file: "Creating a file", list_remote_connections: "Listing SSH connections", test_remote_connection: "Testing SSH connectivity", run_remote_command: "Running a remote SSH command" };
+            const toolLabels: Record<string, string> = { create_file: "Creating a file", create_remote_file: "Creating a new remote file", list_remote_connections: "Listing SSH connections", test_remote_connection: "Testing SSH connectivity", run_remote_command: "Running a remote SSH command" };
             reply.reasoning = `${reply.reasoning || ""}\n\n${toolLabels[event.name] || "Using a remote tool"}…\n\n`;
             setConversations((current) => current.map((chat) => chat.id === conversationId ? {
               ...chat,

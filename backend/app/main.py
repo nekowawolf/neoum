@@ -1,26 +1,29 @@
 """FastAPI application entry point for Neoum's local backend."""
 
-from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool
 
-from app.config import get_settings
-from app.database import initialize_database
 from app.auth import SESSION_COOKIE, is_authenticated, session_max_age, set_session_cookie
-from app.routers import attachments, auth, chat, conversations, providers, remotes
+from app.config import get_settings
+from app.database import database, initialize_database
+from app.routers import attachments, auth, chat, conversations, permissions, providers, remotes
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Prepare persistent SQLite storage and reuse one async provider client."""
     initialize_database()
+    with database() as connection:
+        # A restarted process cannot resume an old tool coroutine. Fail closed.
+        connection.execute("UPDATE permission_requests SET status = 'cancelled' WHERE status = 'pending'")
     app.state.http_client = httpx.AsyncClient(
         follow_redirects=False,
         limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
@@ -40,6 +43,7 @@ app.include_router(conversations.router)
 app.include_router(providers.router)
 app.include_router(remotes.router)
 app.include_router(attachments.router)
+app.include_router(permissions.router)
 
 
 @app.middleware("http")
