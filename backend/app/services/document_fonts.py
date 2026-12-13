@@ -6,6 +6,8 @@ from pathlib import Path
 from threading import Lock
 
 FONT_REGISTRATION_LOCK = Lock()
+# These metrically compatible families are used only when the requested face is not installed.
+FONT_FALLBACKS = {"times new roman": ("Tinos", "Liberation Serif")}
 
 
 class DocumentFontError(ValueError):
@@ -39,13 +41,14 @@ def pdf_font_name(family: str) -> str:
                 "or remove the requested font without the user's agreement."
             ) from None
 
+        families_to_try = (family, *FONT_FALLBACKS.get(family.casefold(), ()))
         candidates = []
         for line in result.stdout.splitlines():
             parts = line.split("\t")
             if len(parts) != 4:
                 continue
             families, style, filename, raw_index = parts
-            if family.casefold() not in {value.strip().casefold() for value in families.split(",")}:
+            if not any(candidate.casefold() in {value.strip().casefold() for value in families.split(",")} for candidate in families_to_try):
                 continue
             path = Path(filename)
             if path.suffix.lower() not in {".ttf", ".ttc", ".otf"} or not path.is_file():

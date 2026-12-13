@@ -31,7 +31,7 @@ interface ChatSettingsProps {
   providersError: string;
   onAddProvider: (provider: { name: string; baseUrl: string; apiKey: string }) => Promise<void>;
   onDeleteProvider: (id: string) => Promise<void>;
-  onToggleProvider: (id: string, active: boolean) => Promise<void>;
+  onToggleProvider: (id: string, update: { active?: boolean; name?: string; baseUrl?: string; apiKey?: string }) => Promise<void>;
   onDefaultProvider: (id: string) => Promise<void>;
   authEnabled?: boolean;
   defaultPassword?: boolean;

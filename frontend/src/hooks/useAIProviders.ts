@@ -93,10 +93,10 @@ export function useAIProviders() {
     setDefaultModelId(modelId);
   }, []);
 
-  const updateProvider = useCallback(async (id: string, active: boolean) => {
-    const updated = await aiApi.updateProvider(id, active);
+  const updateProvider = useCallback(async (id: string, update: { active?: boolean; name?: string; baseUrl?: string; apiKey?: string }) => {
+    const updated = await aiApi.updateProvider(id, update);
     setProviders((current) => current.map((provider) => provider.id === id ? updated : provider));
-    if (!active) {
+    if (update.active === false) {
       setModels((current) => current.filter((model) => model.providerId !== id));
       setDefaultModelId((current) => current?.startsWith(`${id}:`) ? null : current);
     }

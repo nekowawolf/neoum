@@ -66,7 +66,35 @@ class ProviderResponse(BaseModel):
 
 class ProviderUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    active: bool
+    active: bool | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    base_url: str | None = Field(default=None, alias="baseUrl", min_length=1, max_length=2048)
+    api_key: str | None = Field(default=None, alias="apiKey", min_length=1, max_length=4096)
+
+    @field_validator("name")
+    @classmethod
+    def trim_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Provider name cannot be empty.")
+        return value
+
+    @field_validator("base_url")
+    @classmethod
+    def check_base_url(cls, value: str | None) -> str | None:
+        return validate_base_url(value) if value is not None else None
+
+    @field_validator("api_key")
+    @classmethod
+    def trim_api_key(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("API key cannot be empty when provided.")
+        return value
 
 
 class ProviderDefault(BaseModel):

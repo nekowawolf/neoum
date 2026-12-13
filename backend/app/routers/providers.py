@@ -121,10 +121,33 @@ def set_default_provider(selection: ProviderDefault) -> None:
 
 
 @router.patch("/providers/{provider_id}", response_model=ProviderResponse)
-def update_provider(provider_id: str, update: ProviderUpdate) -> dict:
+async def update_provider(provider_id: str, update: ProviderUpdate, request: Request) -> dict:
+    changes = update.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="Provide at least one provider setting to update.")
+    with database() as connection:
+        current = dict(_load_provider(connection, provider_id))
+
+    base_url = changes.get("base_url", current["base_url"])
+    api_key = changes.get("api_key") or decrypt_api_key(current["encrypted_api_key"])
+    if "base_url" in changes or "api_key" in changes:
+        models = await fetch_models(request.app.state.http_client, base_url, api_key)
+        if not models:
+            raise HTTPException(status_code=422, detail="The provider connected successfully but returned no models.")
+
+    assignments = {key: value for key, value in changes.items() if key in {"name", "base_url", "active"}}
+    if "active" in assignments:
+        assignments["active"] = int(assignments["active"])
+    if "api_key" in changes:
+        assignments["encrypted_api_key"] = encrypt_api_key(changes["api_key"])
+    assignments["updated_at"] = now_iso()
     with database() as connection:
         _load_provider(connection, provider_id)
-        connection.execute("UPDATE providers SET active = ?, updated_at = ? WHERE id = ?", (int(update.active), now_iso(), provider_id))
+        columns = ", ".join(f"{column} = ?" for column in assignments)
+        connection.execute(
+            f"UPDATE providers SET {columns} WHERE id = ?",
+            (*assignments.values(), provider_id),
+        )
         _reconcile_default(connection)
         default = connection.execute("SELECT value FROM settings WHERE key = 'default_provider_id'").fetchone()
         return _provider_json(_load_provider(connection, provider_id), default[0] if default else None)

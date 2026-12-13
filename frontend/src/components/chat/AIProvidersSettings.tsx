@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { FiCheck, FiCpu, FiPlus, FiStar, FiTrash2, FiX } from "react-icons/fi";
+import { VscEdit } from "react-icons/vsc";
 import { toast } from "sonner";
 import NeoumLoading from "@/components/ui/neoumloading";
 import Dialog from "@/components/ui/dialog";
@@ -14,7 +15,7 @@ interface Props {
   error: string;
   onAdd: (provider: { name: string; baseUrl: string; apiKey: string }) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
-  onToggle: (id: string, active: boolean) => Promise<void>;
+  onToggle: (id: string, update: { active?: boolean; name?: string; baseUrl?: string; apiKey?: string }) => Promise<void>;
   onDefault: (id: string) => Promise<void>;
 }
 
@@ -32,6 +33,10 @@ export default function AIProvidersSettings({ demo = false, providers, loading, 
   const [formError, setFormError] = useState("");
   const [validation, setValidation] = useState<{ ok: boolean; message: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AIProvider | null>(null);
+  const [editTarget, setEditTarget] = useState<AIProvider | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editBaseUrl, setEditBaseUrl] = useState("");
+  const [editApiKey, setEditApiKey] = useState("");
   const deleteTrigger = useRef<HTMLButtonElement | null>(null);
   const validationVersion = useRef(0);
   const atLimit = providers.length >= 6;
@@ -95,6 +100,19 @@ export default function AIProvidersSettings({ demo = false, providers, loading, 
     } finally { setBusy(""); }
   }
 
+  async function saveEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editTarget || busy || testing) return;
+    setBusy(editTarget.id); setFormError("");
+    try {
+      await onToggle(editTarget.id, { name: editName.trim(), baseUrl: editBaseUrl.trim(), ...(editApiKey ? { apiKey: editApiKey } : {}) });
+      setEditTarget(null); setEditApiKey("");
+      toast.success("AI provider updated.");
+    } catch (cause) {
+      setFormError(cause instanceof Error ? cause.message : "Provider could not be updated.");
+    } finally { setBusy(""); }
+  }
+
   return <section aria-label="AI Providers" className="space-y-5">
     <div className="flex items-center justify-between gap-3"><h3 className="text-sm text-secondary">Providers</h3><span className="text-xs text-muted">{providers.length} / 6</span></div>
     <div className="grid grid-cols-2 gap-3 mobile:gap-2">
@@ -115,11 +133,12 @@ export default function AIProvidersSettings({ demo = false, providers, loading, 
     {loading && providers.length === 0 && <p role="status" className="text-xs text-muted">Loading providers…</p>}
     {!loading && providers.length === 0 && <p className="py-3 text-center text-xs text-muted">No providers connected.</p>}
     <ul aria-label="Connected AI providers" className="grid grid-cols-2 gap-3 mobile:gap-2">{providers.map((provider) => <li key={provider.id} className="flex min-w-0 flex-col rounded-2xl border border-solid border-divider p-4 mobile:p-3">
-      <div className="flex items-center justify-between gap-1"><FiCpu className="text-secondary" aria-hidden="true" /><div className="flex items-center gap-0.5"><button type="button" disabled={!!busy || !provider.active} aria-pressed={provider.isDefault} aria-label={`Set ${provider.name} as default provider`} title={provider.isDefault ? "Default provider" : "Set as default"} onClick={() => void change(provider.id, () => onDefault(provider.id))} className="inline-flex size-8 items-center justify-center rounded-full text-secondary hover:bg-hover disabled:opacity-40"><FiStar className={provider.isDefault ? "fill-current text-send" : ""} aria-hidden="true" /></button><button type="button" disabled={!!busy} aria-label={`Delete ${provider.name}`} onClick={(event) => { deleteTrigger.current = event.currentTarget; setDeleteTarget(provider); setFormError(""); }} className="inline-flex size-8 items-center justify-center rounded-full text-secondary hover:bg-hover disabled:opacity-40"><FiTrash2 aria-hidden="true" /></button></div></div>
+      <div className="flex items-center justify-between gap-1"><FiCpu className="text-secondary" aria-hidden="true" /><div className="flex items-center gap-0.5"><button type="button" disabled={!!busy} aria-label={`Edit ${provider.name}`} title="Edit provider" onClick={() => { setEditTarget(provider); setEditName(provider.name); setEditBaseUrl(provider.baseUrl); setEditApiKey(""); setFormError(""); }} className="inline-flex size-8 items-center justify-center rounded-full text-secondary hover:bg-hover disabled:opacity-40"><VscEdit aria-hidden="true" /></button><button type="button" disabled={!!busy || !provider.active} aria-pressed={provider.isDefault} aria-label={`Set ${provider.name} as default provider`} title={provider.isDefault ? "Default provider" : "Set as default"} onClick={() => void change(provider.id, () => onDefault(provider.id))} className="inline-flex size-8 items-center justify-center rounded-full text-secondary hover:bg-hover disabled:opacity-40"><FiStar className={provider.isDefault ? "fill-current text-send" : ""} aria-hidden="true" /></button><button type="button" disabled={!!busy} aria-label={`Delete ${provider.name}`} onClick={(event) => { deleteTrigger.current = event.currentTarget; setDeleteTarget(provider); setFormError(""); }} className="inline-flex size-8 items-center justify-center rounded-full text-secondary hover:bg-hover disabled:opacity-40"><FiTrash2 aria-hidden="true" /></button></div></div>
       <h4 className="mt-3 truncate text-sm font-medium" title={provider.name}>{provider.name}</h4><p className="mt-1 truncate text-[11px] text-muted" title={provider.baseUrl}>{provider.baseUrl}</p>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><span className="text-[11px] text-secondary">{provider.isDefault ? "Default · " : ""}{provider.active ? "Active" : "Inactive"}</span><button type="button" role="switch" aria-checked={provider.active} aria-label={`Activate ${provider.name}`} disabled={!!busy} onClick={() => void change(provider.id, () => onToggle(provider.id, !provider.active))} className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full border border-solid border-divider transition-colors disabled:opacity-40 ${provider.active ? "bg-send" : "bg-hover"}`}><span className={`size-4 rounded-full bg-white shadow-sm transition-transform ${provider.active ? "translate-x-5" : "translate-x-1"}`} /></button></div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><span className="text-[11px] text-secondary">{provider.isDefault ? "Default · " : ""}{provider.active ? "Active" : "Inactive"}</span><button type="button" role="switch" aria-checked={provider.active} aria-label={`Activate ${provider.name}`} disabled={!!busy} onClick={() => void change(provider.id, () => onToggle(provider.id, { active: !provider.active }))} className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full border border-solid border-divider transition-colors disabled:opacity-40 ${provider.active ? "bg-send" : "bg-hover"}`}><span className={`size-4 rounded-full bg-white shadow-sm transition-transform ${provider.active ? "translate-x-5" : "translate-x-1"}`} /></button></div>
     </li>)}</ul>
     {(formError || error) && <p role="alert" className="text-xs leading-5 danger-text">{formError || error}</p>}
+    {editTarget && <form onSubmit={(event) => void saveEdit(event)} className="space-y-4 rounded-2xl border border-solid border-divider p-4 mobile:p-3"><div className="flex items-center justify-between"><h4 className="text-sm text-secondary">Edit provider</h4><button type="button" disabled={!!busy} onClick={() => setEditTarget(null)} aria-label="Close provider editor" className="inline-flex size-8 items-center justify-center rounded-full hover:bg-hover"><FiX aria-hidden="true" /></button></div><label className="block text-xs text-secondary">Name<input required maxLength={80} value={editName} onChange={(event) => setEditName(event.target.value)} className={inputClass} /></label><label className="block text-xs text-secondary">Base URL<input required type="url" maxLength={2048} value={editBaseUrl} onChange={(event) => setEditBaseUrl(event.target.value)} className={inputClass} /></label><label className="block text-xs text-secondary">Replace API key (optional)<input type="password" autoComplete="new-password" maxLength={4096} value={editApiKey} onChange={(event) => setEditApiKey(event.target.value)} placeholder="Leave blank to keep the saved key" className={inputClass} /></label><p className="text-xs leading-5 text-muted">The saved API key is never displayed. Changing the URL or key verifies the provider before saving.</p>{formError && <p role="alert" className="text-xs danger-text">{formError}</p>}<div className="flex justify-end"><button type="submit" disabled={!!busy || !editName.trim() || !editBaseUrl.trim()} className={actionClass}>{busy === editTarget.id ? "Saving…" : "Save changes"}</button></div></form>}
     {deleteTarget && <Dialog open onClose={closeDelete} title="Delete AI provider" id="delete-ai-provider" role="alertdialog" describedBy="delete-ai-provider-description" className="inset-4 w-[420px] m-auto" header={<div className="px-6 pt-6 text-xl font-semibold" aria-hidden="true">Delete AI provider</div>}>
       <div className="p-6 pt-3"><p id="delete-ai-provider-description" className="text-secondary text-sm leading-6">{deleteTarget.name} and its saved API key will be deleted. Your chats will remain.</p>{formError && <p role="alert" className="mt-3 text-xs danger-text">{formError}</p>}<div className="mt-7 flex justify-end gap-3"><button autoFocus type="button" disabled={!!busy} className={actionClass} onClick={closeDelete}>Cancel</button><button type="button" disabled={!!busy} className={`${actionClass} danger-action`} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete provider"}</button></div></div>
     </Dialog>}

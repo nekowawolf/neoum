@@ -208,7 +208,7 @@ export const aiApi = {
     request<AIProvider>("/api/providers", { method: "POST", body: JSON.stringify(input) }),
   deleteProvider: (id: string) => request<void>(`/api/providers/${encodeURIComponent(id)}`, { method: "DELETE" }),
   validateProvider: (input: { name: string; baseUrl: string; apiKey: string }) => request<{ ok: boolean }>("/api/providers/validate", { method: "POST", body: JSON.stringify(input) }),
-  updateProvider: (id: string, active: boolean) => request<AIProvider>(`/api/providers/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ active }) }),
+  updateProvider: (id: string, update: { active?: boolean; name?: string; baseUrl?: string; apiKey?: string }) => request<AIProvider>(`/api/providers/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(update) }),
   setDefaultProvider: (providerId: string) => request<void>("/api/providers/default", { method: "PUT", body: JSON.stringify({ providerId }) }),
   testModel: (modelId: string, reasoningEffort: string) => request<{ ok: boolean }>("/api/models/test", { method: "POST", body: JSON.stringify({ modelId, reasoningEffort }) }),
   listModels: (signal?: AbortSignal) => request<AIModelsResponse>("/api/models", { signal }),
