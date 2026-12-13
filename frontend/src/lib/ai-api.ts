@@ -14,6 +14,40 @@ export interface AIProvider {
   isDefault: boolean;
 }
 
+export interface Plugin {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  version: string;
+  sourceUrl: string;
+  sourceCommit: string;
+  sizeBytes: number;
+  active: boolean;
+  builtIn: boolean;
+  createdAt: string;
+}
+
+export interface DiscoveredSkill {
+  path: string;
+  slug: string;
+  name: string;
+  description: string;
+  compatible: boolean;
+  reason: string;
+  sizeBytes: number;
+  fileCount: number;
+  installed: boolean;
+}
+
+export interface SkillDiscovery {
+  url: string;
+  commit: string;
+  skills: DiscoveredSkill[];
+}
+
+export type PluginImport = { url: string; commit: string; path: string } | { filename: string; content: string };
+
 export type SSHAuthMethod = "key" | "agent" | "password" | "none";
 
 export interface RemoteInput {
@@ -98,7 +132,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(`${AI_BACKEND_URL}${path}`, {
       ...init,
-      signal: init?.signal ?? AbortSignal.timeout(path === "/api/models/test" ? 100_000 : 30_000),
+      signal: init?.signal ?? AbortSignal.timeout(path === "/api/models/test" ? 100_000 : path.startsWith("/api/plugins") ? 75_000 : 30_000),
       credentials: "include",
       headers: { ...(typeof init?.body === "string" ? { "Content-Type": "application/json" } : {}), ...init?.headers },
       cache: "no-store",
@@ -121,6 +155,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const aiApi = {
+  listPlugins: (signal?: AbortSignal) => request<Plugin[]>("/api/plugins", { signal }),
+  discoverPlugins: (url: string) => request<SkillDiscovery>("/api/plugins/discover", { method: "POST", body: JSON.stringify({ url }) }),
+  installPlugin: (input: PluginImport) => request<Plugin>("/api/plugins", { method: "POST", body: JSON.stringify(input) }),
+  togglePlugin: (id: string, active: boolean) => request<Plugin>(`/api/plugins/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ active }) }),
+  deletePlugin: (id: string) => request<void>(`/api/plugins/${encodeURIComponent(id)}`, { method: "DELETE" }),
   listSecureStore: () => request<SecureStoreItem[]>("/api/secure-store"),
   getSecureInput: (id: string) => request<ChatSecureInput>(`/api/secure-store/inputs/${encodeURIComponent(id)}`),
   answerSecureInput: (id: string, input: { secret?: string; username?: string; cancel?: boolean }) => request<ChatSecureInput>(`/api/secure-store/inputs/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify(input) }),

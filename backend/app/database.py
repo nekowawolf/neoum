@@ -62,6 +62,29 @@ def initialize_database() -> None:
                 value TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS plugins (
+                id TEXT PRIMARY KEY,
+                slug TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL,
+                version TEXT NOT NULL DEFAULT '',
+                instructions TEXT NOT NULL,
+                source_url TEXT NOT NULL DEFAULT '',
+                source_commit TEXT NOT NULL DEFAULT '',
+                size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
+                active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+                built_in INTEGER NOT NULL DEFAULT 0 CHECK (built_in IN (0, 1)),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS plugin_files (
+                plugin_id TEXT NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+                path TEXT NOT NULL,
+                content TEXT NOT NULL,
+                PRIMARY KEY (plugin_id, path)
+            );
+
             CREATE TABLE IF NOT EXISTS auth_sessions (
                 id_hash TEXT PRIMARY KEY,
                 created_at TEXT NOT NULL,
@@ -206,8 +229,14 @@ def initialize_database() -> None:
             "UPDATE conversations SET title = 'New chat' WHERE title_state = 'pending' AND title = 'New conversation'"
         )
         from app.auth import ensure_auth_settings
+        from app.services.plugins import seed_humanizer
 
         ensure_auth_settings(connection)
+        seed_humanizer(connection, now_iso())
+        connection.execute(
+            """INSERT OR IGNORE INTO plugin_files (plugin_id, path, content)
+               SELECT id, 'SKILL.md', instructions FROM plugins"""
+        )
         connection.execute(
             "INSERT INTO settings (key, value) VALUES ('permission_mode', 'ask') "
             "ON CONFLICT(key) DO NOTHING"

@@ -35,6 +35,8 @@ from app.services.secure_inputs import (
     wait_for_input,
 )
 from app.services.secure_store import execute_secure_request, secure_store_tools
+from app.services.plugins import SKILL_TOOL, read_skill
+from app.services.attachments import validate_context
 
 MAX_TOOL_ROUNDS = 8
 MAX_TOOL_CALLS = 12
@@ -51,7 +53,7 @@ def _text(value: object) -> str:
 async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: dict, timeout: httpx.Timeout, tools_enabled: bool, message_id: str | None = None, permission_mode: str = "ask") -> AsyncIterator[dict]:
     """Accumulate streamed function arguments, execute them, then resume model output."""
     total_calls = 0
-    available_tools = ([FILE_TOOL, *LIBRARY_TOOLS, *secure_store_tools()] if message_id else []) + (TOOLS if tools_enabled else [])
+    available_tools = ([FILE_TOOL, *LIBRARY_TOOLS, *secure_store_tools(), SKILL_TOOL] if message_id else []) + (TOOLS if tools_enabled else [])
     for round_index in range(MAX_TOOL_ROUNDS + 1):
         outgoing = dict(body)
         if available_tools:
@@ -66,7 +68,7 @@ async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: 
                 error_body = (await upstream.aread()).decode("utf-8", errors="replace").lower()
                 if any(term in error_body for term in ("tool", "function calling", "function_call")):
                     fallback = {**body, "messages": [*body["messages"], {"role": "system", "content": (
-                        "This provider rejected file/function tools. Tools and Library actions are unavailable for this reply. "
+                        "This provider rejected file/function tools. Tools, imported skill loading and Library actions are unavailable for this reply. "
                         "Answer ordinary questions normally. If a downloadable document is requested, "
                         "explain that a tool-capable model is required; never invent a file or download URL."
                     )}]}
@@ -127,6 +129,15 @@ async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: 
             yield {"type": "tool", "name": function["name"], "status": "running"}
             if total_calls > MAX_TOOL_CALLS:
                 result = {"error": "Tool call limit reached. Summarize the available results."}
+            elif function["name"] == "read_skill" and message_id:
+                try:
+                    result = await run_in_threadpool(read_skill, function["arguments"])
+                    proposed = {"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result, ensure_ascii=False)}
+                    validate_context([*body["messages"], proposed])
+                except HTTPException:
+                    result = {"error": "Loading this skill page would exceed Neoum's 200,000-character context limit. Stop loading; explain incomplete coverage and ask for a smaller skill or a new chat. No page was loaded."}
+                except ValueError:
+                    result = {"error": "Invalid skill read. Use an enabled skill name, a listed relative path and a valid offset."}
             elif function["name"] == "create_file" and message_id:
                 try:
                     file_request = FileRequest.model_validate_json(function["arguments"])

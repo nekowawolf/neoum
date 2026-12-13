@@ -18,6 +18,7 @@ import AccessSecuritySettings from "@/components/chat/AccessSecuritySettings";
 import PermissionSettings from "@/components/chat/PermissionSettings";
 import LibrarySettings from "@/components/chat/LibrarySettings";
 import SecureStoreSettings from "@/components/chat/SecureStoreSettings";
+import PluginsSettings from "@/components/chat/PluginsSettings";
 import type { Conversation } from "@/types/chat";
 
 interface ChatSettingsProps {
@@ -66,8 +67,6 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats, conversat
   const [visitedSections, setVisitedSections] = useState<Set<(typeof SETTINGS_SECTIONS)[number]["id"]>>(() => new Set(["appearance"]));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
-  const activeSection = SETTINGS_SECTIONS.find((item) => item.id === section)!;
-  const SectionIcon = activeSection.icon;
 
   function selectSection(next: typeof section) {
     setVisitedSections(current => current.has(next) ? current : new Set([...current, next]));
@@ -149,11 +148,7 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats, conversat
           {visitedSections.has("access-security") && <div hidden={section !== "access-security"}><AccessSecuritySettings authEnabled={authEnabled} defaultPassword={defaultPassword} onAutoLockDaysChange={onAutoLockDaysChange} onPasswordChanged={onPasswordChanged} onLogout={onLogout} loggingOut={loggingOut} /></div>}
           {visitedSections.has("library") && <div hidden={section !== "library"}><LibrarySettings demo={!realAI} active={section === "library"} conversations={conversations} /></div>}
           {visitedSections.has("secure-store") && <div hidden={section !== "secure-store"}><SecureStoreSettings demo={!realAI} /></div>}
-          {section !== "appearance" && section !== "data" && section !== "about" && section !== "ai-providers" && section !== "remote-connections" && section !== "access-security" && section !== "permission" && section !== "library" && section !== "secure-store" && <section aria-label={activeSection.label} className="flex min-h-full flex-col items-center justify-start gap-3 px-3 py-6 text-center">
-            <SectionIcon aria-hidden="true" className="text-secondary text-3xl" />
-            <h3 className="text-base font-medium">{activeSection.label}</h3>
-            <p className="text-secondary text-sm">Coming soon</p>
-          </section>}
+          {visitedSections.has("plugins") && <div hidden={section !== "plugins"}><PluginsSettings demo={!realAI} /></div>}
         </div>
       </div>
     </Dialog>

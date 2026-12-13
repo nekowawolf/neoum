@@ -21,6 +21,7 @@ from app.routers import (
     conversations,
     library,
     permissions,
+    plugins,
     providers,
     remotes,
     secure_store,
@@ -57,6 +58,7 @@ app.include_router(attachments.router)
 app.include_router(permissions.router)
 app.include_router(library.router)
 app.include_router(secure_store.router)
+app.include_router(plugins.router)
 
 
 @app.middleware("http")

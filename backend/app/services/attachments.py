@@ -94,10 +94,12 @@ def message_content(connection: sqlite3.Connection, message_id: str, content: st
 def validate_context(messages: list[dict]) -> None:
     characters, images = 0, 0
     for message in messages:
-        content = message["content"]
+        content = message.get("content")
+        if message.get("tool_calls"):
+            characters += len(json.dumps(message["tool_calls"], ensure_ascii=False))
         if isinstance(content, str):
             characters += len(content)
-        else:
+        elif isinstance(content, list):
             for part in content:
                 if part["type"] == "text":
                     characters += len(part["text"])
