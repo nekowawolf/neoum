@@ -1,6 +1,13 @@
 import type { Metadata } from "next";
 import { OG_IMAGE, SITE_URL } from "./seo";
 
+export function chatMetadataTitle(title?: string): string {
+  const chatTitle = title?.trim();
+  return chatTitle && chatTitle !== "New chat" && chatTitle !== "New conversation"
+    ? `${chatTitle} — Neoum`
+    : "Neoum — Your AI Workspace";
+}
+
 export function neoumMetadata(title: string, description: string, path: string): Metadata {
   const pageTitle = title === "Home" ? "Neoum — Your AI Workspace" : `Neoum | ${title}`;
 

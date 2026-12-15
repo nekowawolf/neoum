@@ -12,6 +12,7 @@ import ChatSettings from "@/components/chat/ChatSettings";
 import AttachmentPreviewProvider from "@/components/chat/AttachmentPreviewProvider";
 import NeoumLoading from "@/components/ui/neoumloading";
 import { useConversations } from "@/hooks/useConversations";
+import { chatMetadataTitle } from "@/constants/metadataTemplates";
 import { useTheme } from "@/hooks/useTheme";
 import { isPageReload, useReloadState } from "@/hooks/useReloadState";
 import { useAIProviders } from "@/hooks/useAIProviders";
@@ -47,6 +48,12 @@ function ReadyChatWorkspace({ chatState, authEnabled = false, defaultPassword = 
   const aiProviders = useAIProviders();
   const realAI = isRealAIEnabled();
   useTheme();
+  useEffect(() => {
+    const title = chatMetadataTitle(activeChat?.title);
+    document.title = title;
+    document.querySelector('meta[property="og:title"]')?.setAttribute("content", title);
+    document.querySelector('meta[name="twitter:title"]')?.setAttribute("content", title);
+  }, [activeChat?.title]);
   const [sidebarOpen, setSidebarOpen] = useReloadState("neoum-sidebar-open", false, (value): value is boolean => typeof value === "boolean");
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);

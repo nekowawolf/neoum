@@ -7,6 +7,7 @@ import json
 import re
 import socket
 import sqlite3
+from contextlib import AsyncExitStack
 from html.parser import HTMLParser
 from typing import Literal
 from urllib.parse import quote, urljoin, urlsplit
@@ -211,9 +212,8 @@ async def execute_secure_request(item_id: str, requested_url: str, mode: str = "
         if read_url and request_destination(read_url) != host:
             raise ValueError("Data URL must stay on the approved hostname.")
         addresses = await asyncio.wait_for(asyncio.to_thread(_public_addresses, host, 443), timeout=5)
-        pinned = addresses[0]
-        if not ipaddress.ip_address(pinned).is_global:
-            raise ValueError("The pinned destination must be public.")
+        if any(not ipaddress.ip_address(address).is_global for address in addresses):
+            raise ValueError("The pinned destinations must be public.")
         secret = json.loads(decrypt_secret(row["encrypted_secret"])) if row["credential_type"] == "basic_auth" else decrypt_secret(row["encrypted_secret"])
         if isinstance(secret, dict):
             username, secret = secret["username"], secret["password"]
@@ -240,7 +240,25 @@ async def execute_secure_request(item_id: str, requested_url: str, mode: str = "
                     if method == "POST":
                         request_headers.update({"Origin": f"https://{host}", "Referer": requested_url})
                     client.cookies.clear()
-                    async with client.stream(method, httpx.URL(url).copy_with(host=pinned), headers=request_headers, data=data, extensions={"sni_hostname": host}) as response:
+                    async with AsyncExitStack() as stack:
+                        response = None
+                        last_connect_error = None
+                        for address in addresses:
+                            try:
+                                response = await stack.enter_async_context(client.stream(
+                                    method,
+                                    httpx.URL(url).copy_with(host=address),
+                                    headers=request_headers,
+                                    data=data,
+                                    extensions={"sni_hostname": host},
+                                ))
+                                break
+                            except (httpx.ConnectError, httpx.ConnectTimeout) as error:
+                                last_connect_error = error
+                        if response is None:
+                            if last_connect_error is not None:
+                                raise last_connect_error
+                            raise ValueError("No verified destination address is available.")
                         cookies.extract_cookies(httpx.Response(response.status_code, headers=response.headers, request=logical))
                         sensitive.extend(cookie.value for cookie in cookies.jar)
                         if response.status_code in {301, 302, 303, 307, 308}:
@@ -270,8 +288,6 @@ async def execute_secure_request(item_id: str, requested_url: str, mode: str = "
                     if len(forms) != 1 or forms[0]["method"] != "post":
                         raise ValueError("A single standard POST password form is required.")
                     form = forms[0]
-                    if any(field.get("autocomplete") == "new-password" for field in form["fields"]):
-                        raise ValueError("Registration and password-change forms are not login forms.")
                     passwords = [field for field in form["fields"] if field.get("type", "text").lower() == "password"]
                     users = [field for field in form["fields"] if field.get("type", "text").lower() in {"text", "email"}]
                     if len(passwords) != 1 or len(users) != 1:
