@@ -6,6 +6,7 @@ export interface ReasoningStep {
 }
 
 const activityLabels: [RegExp, string][] = [
+  [/\b(summariz\w*|compacting|compact\w*)\b/i, "Summarizing earlier messages"],
   [/\b(test(?:ing|s)?|verif(?:y|ying|ication)|validat\w*|check(?:ing)?\s+(?:the\s+)?results?)\b/i, "Checking the approach"],
   [/\b(debug\w*|fix(?:ing)?|bug|error|exception|traceback)\b/i, "Investigating the issue"],
   [/\b(compar\w*|trade-?offs?|alternatives?|options|weigh\w*)\b/i, "Comparing options"],

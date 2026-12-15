@@ -217,6 +217,10 @@ def initialize_database() -> None:
         if "title_state" not in conversation_columns:
             # Existing titles may be user-written; never replace them automatically.
             connection.execute("ALTER TABLE conversations ADD COLUMN title_state TEXT NOT NULL DEFAULT 'manual'")
+        if "summary" not in conversation_columns:
+            connection.execute("ALTER TABLE conversations ADD COLUMN summary TEXT NOT NULL DEFAULT ''")
+        if "summary_upto" not in conversation_columns:
+            connection.execute("ALTER TABLE conversations ADD COLUMN summary_upto INTEGER NOT NULL DEFAULT -1")
         if not connection.execute("SELECT 1 FROM settings WHERE key = 'library_initialized'").fetchone():
             connection.execute(
                 """INSERT OR IGNORE INTO library_items

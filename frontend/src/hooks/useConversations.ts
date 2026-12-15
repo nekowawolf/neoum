@@ -410,6 +410,14 @@ export function useConversations() {
               messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
             } : chat));
             runningReplies.current.set(conversationId, { reply, startedAt: reply.startedAt });
+          } else if (event.type === "compacting") {
+            reply.reasoning = `${reply.reasoning || ""}\n\nSummarizing earlier messages to keep this chat going…\n\n`;
+            setConversations((current) => current.map((chat) => chat.id === conversationId ? {
+              ...chat,
+              messages: chat.messages.map((message) => message.id === assistantId ? { ...reply } : message),
+            } : chat));
+            setReplyStages((current) => ({ ...current, [conversationId]: { messageId: assistantId, phase: "revealing" } }));
+            runningReplies.current.set(conversationId, { reply, startedAt: reply.startedAt });
           } else if (event.type === "tool" && event.status === "running" && typeof event.name === "string") {
             const toolLabels: Record<string, string> = { secure_store_access: "Accessing a service securely", create_file: "Creating a file", save_library_link: "Saving a source to Library", download_library_file: "Downloading a source to Library", list_library_items: "Checking Library", create_remote_file: "Creating a new remote file", list_remote_connections: "Listing SSH connections", test_remote_connection: "Testing SSH connectivity", run_remote_command: "Running a remote SSH command" };
             reply.reasoning = `${reply.reasoning || ""}\n\n${toolLabels[event.name] || "Using a remote tool"}…\n\n`;

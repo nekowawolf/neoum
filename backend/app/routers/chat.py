@@ -19,9 +19,15 @@ from app.security import decrypt_api_key
 from app.services.agent import stream_agent
 from app.services.attachments import (
     bind_attachments,
-    message_content,
     validate_attachments,
     validate_context,
+)
+from app.services.compaction import (
+    CONTEXT_BUDGET_CHARACTERS,
+    fits_budget,
+    load_window,
+    prepare_request,
+    to_messages,
 )
 from app.services.generated_files import extract_large_code
 from app.services.models import fetch_models
@@ -133,17 +139,14 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
         connection.execute("DELETE FROM attachments WHERE message_id = ?", (assistant_message_id,))
         connection.execute("DELETE FROM permission_requests WHERE message_id = ?", (assistant_message_id,))
         connection.execute("DELETE FROM secure_input_requests WHERE message_id = ?", (assistant_message_id,))
-        history_rows = connection.execute(
-            """SELECT id, role, content FROM messages WHERE conversation_id = ? AND id != ?
-               AND position < ?
-               ORDER BY position""",
-            (conversation_id, assistant_message_id, assistant_position),
-        ).fetchall()
         system_prompt = build_system_prompt(connection)
         permission_mode = get_permission_mode(connection)
         tools_enabled = bool(connection.execute("SELECT 1 FROM remote_connections LIMIT 1").fetchone())
         connection.execute("UPDATE messages SET reasoning_effort = ? WHERE id IN (?, ?)", (payload.reasoning_effort or None, user_message_id, assistant_message_id))
-        history = [{"role": row["role"], "content": message_content(connection, row["id"], row["content"])} for row in history_rows]
+
+    # History is read after the write transaction closes; the stored summary replaces the
+    # messages that were compacted on earlier turns instead of resending the whole transcript.
+    summary, window = load_window(conversation_id, assistant_position, user_message_id)
 
     if not separator or not model_provider_id or not provider_model_id:
         message = "Connect an AI provider in Settings to start chatting."
@@ -179,10 +182,6 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
             if payload.reasoning_effort not in selected["reasoningEfforts"]:
                 raise HTTPException(status_code=422, detail="This model does not support that effort level. Select another effort and retry.")
             body["reasoning_effort"] = payload.reasoning_effort
-        upstream_messages = [{"role": "system", "content": system_prompt}]
-        upstream_messages.extend(history)
-        validate_context(upstream_messages)
-        body["messages"] = upstream_messages
         client: httpx.AsyncClient = request.app.state.http_client
     except HTTPException as error:
         message = error.detail if isinstance(error.detail, str) else "The selected model is unavailable."
@@ -200,6 +199,22 @@ async def _stream_reply(request: Request, payload: ChatRequest) -> AsyncIterator
     reasoning_text = ""
     finished = False
     yield _event("start", conversationId=conversation_id, assistantMessageId=assistant_message_id)
+
+    history = to_messages(window)
+    if not fits_budget(system_prompt, summary, history, CONTEXT_BUDGET_CHARACTERS):
+        yield _event("compacting")
+    upstream_messages, _ = await prepare_request(
+        client, conversation_id, assistant_position, user_message_id,
+        system_prompt, provider, api_key, provider_model_id,
+    )
+    try:
+        validate_context(upstream_messages, CONTEXT_BUDGET_CHARACTERS)
+        body["messages"] = upstream_messages
+    except HTTPException as error:
+        message = error.detail if isinstance(error.detail, str) else "This chat is too large to continue."
+        _update_assistant(assistant_message_id, message, "error")
+        yield _event("error", message=message, conversationId=conversation_id)
+        return
     try:
         async for event in stream_agent(client, f"{provider['base_url']}/chat/completions", api_key, body, CHAT_TIMEOUT, tools_enabled, assistant_message_id, permission_mode):
             event_type = event.pop("type")

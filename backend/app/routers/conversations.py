@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.database import database, get_conversation, now_iso
 from app.schemas import ConversationMessageUpdate, DefaultModelRequest
 from app.services.attachments import bind_attachments, validate_attachments
+from app.services.compaction import reset_summary
 from app.services.permissions import expire_permissions
 from app.services.titles import generate_conversation_title
 
@@ -115,6 +116,8 @@ def edit_user_message(
             "AND position > ? AND position < ?",
             (conversation_id, row["position"], end_position),
         )
+        # An edited message invalidates any summary that may describe the removed turns.
+        reset_summary(connection, conversation_id)
         connection.execute(
             "UPDATE conversations SET updated_at = ? WHERE id = ?",
             (now_iso(), conversation_id),

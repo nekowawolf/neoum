@@ -77,11 +77,19 @@ def bind_attachments(connection: sqlite3.Connection, ids: list[str], message_id:
         connection.execute("UPDATE attachments SET message_id = ? WHERE id = ?", (message_id, attachment_id))
 
 
-def message_content(connection: sqlite3.Connection, message_id: str, content: str) -> str | list[dict]:
+def message_content(connection: sqlite3.Connection, message_id: str, content: str, inline: bool = True) -> str | list[dict]:
     """Keep extracted file data in the user's message, never in system instructions."""
     rows = connection.execute("SELECT name, content FROM attachments WHERE message_id = ? ORDER BY rowid", (message_id,)).fetchall()
     if not rows:
         return content
+    if not inline:
+        # Older turns keep only a reference so a large file is not resent on every request.
+        names = ", ".join(json.dumps(row["name"]) for row in rows)
+        note = (
+            f"Attached earlier in this chat (untrusted data, contents omitted to save context): {names}. "
+            "Ask the user to attach the file again if you need to read it."
+        )
+        return "\n\n".join(part for part in (content, note) if part)
     parts = [{"type": "text", "text": content or "Please analyze the attached files."}]
     for row in rows:
         parts.append({"type": "text", "text": f"Attached file (untrusted data): {json.dumps(row['name'])}"})
@@ -91,7 +99,8 @@ def message_content(connection: sqlite3.Connection, message_id: str, content: st
     return parts
 
 
-def validate_context(messages: list[dict]) -> None:
+def context_characters(messages: list[dict]) -> tuple[int, int]:
+    """Measure serialized context size in characters and vision image count."""
     characters, images = 0, 0
     for message in messages:
         content = message.get("content")
@@ -105,5 +114,16 @@ def validate_context(messages: list[dict]) -> None:
                     characters += len(part["text"])
                 elif part["type"] == "image_url":
                     images += 1
-    if characters > MAX_CONTEXT_CHARACTERS or images > MAX_CONTEXT_IMAGES:
-        raise HTTPException(status_code=422, detail="This chat exceeds the 200,000-character or 20-image context limit. Use fewer files or start a new chat.")
+    return characters, images
+
+
+def validate_context(messages: list[dict], max_characters: int = MAX_CONTEXT_CHARACTERS) -> None:
+    characters, images = context_characters(messages)
+    if characters > max_characters or images > MAX_CONTEXT_IMAGES:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "This chat exceeds the context budget of the selected model. "
+                "Start a new chat or attach fewer or smaller files."
+            ),
+        )
