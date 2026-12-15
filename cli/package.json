@@ -1,0 +1,29 @@
+{
+  "name": "neoum",
+  "version": "0.0.1",
+  "description": "Install and run the self-hosted Neoum AI workspace with Docker Compose.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "neoum": "./bin/neoum.js"
+  },
+  "files": [
+    "bin/neoum.js",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nekowawolf/neoum.git",
+    "directory": "cli"
+  },
+  "bugs": {
+    "url": "https://github.com/nekowawolf/neoum/issues"
+  },
+  "homepage": "https://github.com/nekowawolf/neoum"
+}

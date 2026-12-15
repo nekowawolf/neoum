@@ -220,7 +220,7 @@ async def execute_secure_request(item_id: str, requested_url: str, mode: str = "
             mode = "basic"
         if mode not in {"bearer", "basic", "form"} or (mode != "bearer" and (not username or any(ord(char) < 32 or ord(char) == 127 for char in username))):
             raise ValueError("A username is required for password login.")
-        headers = {"Accept": "application/json, text/plain, text/html;q=0.8", "Accept-Encoding": "identity", "User-Agent": "Neoum/0.1.0"}
+        headers = {"Accept": "application/json, text/plain, text/html;q=0.8", "Accept-Encoding": "identity", "User-Agent": "Neoum/0.0.1"}
         if mode == "bearer":
             headers["Authorization"] = f"Bearer {secret}"
         elif mode == "basic":
