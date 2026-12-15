@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from starlette.concurrency import run_in_threadpool
 
 from app.database import database
+from app.services.attachments import validate_context
 from app.services.document_fonts import DocumentFontError
 from app.services.generated_files import FILE_TOOL, FileRequest, store_generated_file
 from app.services.library import (
@@ -26,7 +27,9 @@ from app.services.permissions import (
     get_permission_mode,
     wait_for_permission,
 )
+from app.services.plugins import SKILL_TOOL, read_skill
 from app.services.remote_tools import TOOLS, AgentRemoteCommand, execute_tool
+from app.services.search import SEARCH_TOOLS, execute_search_tool
 from app.services.secure_inputs import (
     SecureAccess,
     apply_input,
@@ -35,8 +38,6 @@ from app.services.secure_inputs import (
     wait_for_input,
 )
 from app.services.secure_store import execute_secure_request, secure_store_tools
-from app.services.plugins import SKILL_TOOL, read_skill
-from app.services.attachments import validate_context
 
 MAX_TOOL_ROUNDS = 8
 MAX_TOOL_CALLS = 12
@@ -50,10 +51,12 @@ def _text(value: object) -> str:
     return ""
 
 
-async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: dict, timeout: httpx.Timeout, tools_enabled: bool, message_id: str | None = None, permission_mode: str = "ask") -> AsyncIterator[dict]:
+async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: dict, timeout: httpx.Timeout, tools_enabled: bool, message_id: str | None = None, permission_mode: str = "ask", search_tools_enabled: bool = True) -> AsyncIterator[dict]:
     """Accumulate streamed function arguments, execute them, then resume model output."""
     total_calls = 0
     available_tools = ([FILE_TOOL, *LIBRARY_TOOLS, *secure_store_tools(), SKILL_TOOL] if message_id else []) + (TOOLS if tools_enabled else [])
+    if search_tools_enabled:
+        available_tools += SEARCH_TOOLS
     for round_index in range(MAX_TOOL_ROUNDS + 1):
         outgoing = dict(body)
         if available_tools:
@@ -68,11 +71,11 @@ async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: 
                 error_body = (await upstream.aread()).decode("utf-8", errors="replace").lower()
                 if any(term in error_body for term in ("tool", "function calling", "function_call")):
                     fallback = {**body, "messages": [*body["messages"], {"role": "system", "content": (
-                        "This provider rejected file/function tools. Tools, imported skill loading and Library actions are unavailable for this reply. "
+                        "This provider rejected function tools. File tools, imported skill loading, Library actions, web search and academic search are unavailable for this reply. "
                         "Answer ordinary questions normally. If a downloadable document is requested, "
                         "explain that a tool-capable model is required; never invent a file or download URL."
                     )}]}
-                    async for event in stream_agent(client, url, api_key, fallback, timeout, False, permission_mode=permission_mode):
+                    async for event in stream_agent(client, url, api_key, fallback, timeout, False, permission_mode=permission_mode, search_tools_enabled=False):
                         yield event
                     return
             upstream.raise_for_status()
@@ -200,6 +203,8 @@ async def stream_agent(client: httpx.AsyncClient, url: str, api_key: str, body: 
                     result = await execute_secure_request(request.item_id, request.url, request.mode, request.username, request.read_url)
                 except ValueError:
                     result = {"error": "Invalid Secure Store request. Use an enabled item, a public HTTPS URL, and a same-host data URL. Request a private input card if the secret is missing."}
+            elif function["name"] in {"web_search", "academic_search"} and len(function["arguments"]) <= 8192:
+                result = await execute_search_tool(function["name"], function["arguments"], client)
             elif tools_enabled and len(function["arguments"]) <= 65536:
                 if function["name"] == "run_remote_command" and (permission_mode != "full_access" or get_permission_mode() != "full_access"):
                     try:

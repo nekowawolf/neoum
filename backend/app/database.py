@@ -241,6 +241,7 @@ def initialize_database() -> None:
             "INSERT INTO settings (key, value) VALUES ('permission_mode', 'ask') "
             "ON CONFLICT(key) DO NOTHING"
         )
+        connection.execute("DELETE FROM settings WHERE key = 'web_search_tavily_api_key'")
         if not connection.execute("SELECT 1 FROM settings WHERE key = 'default_provider_id'").fetchone():
             provider = connection.execute("SELECT id FROM providers WHERE active = 1 ORDER BY created_at LIMIT 1").fetchone()
             if provider:
