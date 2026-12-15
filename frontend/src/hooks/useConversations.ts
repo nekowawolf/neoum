@@ -271,14 +271,13 @@ export function useConversations() {
     setConversations((current) => current.map((chat) => chat.id === id ? { ...chat, pinned: !chat.pinned } : chat));
   }
 
-  function editMessage(conversationId: string, messageId: string, content: string, attachments: ChatAttachment[]) {
+  function editMessage(conversationId: string, messageId: string, content: string, attachments: ChatAttachment[], model: string, thinking: ChatMessage["thinking"]) {
     if (runningReplies.current.has(conversationId)) return;
     const chat = conversations.find((item) => item.id === conversationId);
     const index = chat?.messages.findIndex((message) => message.id === messageId) ?? -1;
     const original = chat?.messages[index];
     if (!chat || !original || original.role === "assistant" || (!content.trim() && !attachments.length)) return;
-    const previousReply = chat.messages.slice(index + 1).find((message) => message.role === "assistant");
-    const prompt = { ...original, content: content.trim(), attachments, model: original.model || previousReply?.model };
+    const prompt = { ...original, content: content.trim(), attachments, model, thinking };
     const keptIds = new Set(attachments.map((file) => file.id));
     conversations.find((chat) => chat.id === conversationId)?.messages.find((message) => message.id === messageId)?.attachments.forEach((file) => {
       if (!keptIds.has(file.id)) releaseAttachmentFile(file.id);

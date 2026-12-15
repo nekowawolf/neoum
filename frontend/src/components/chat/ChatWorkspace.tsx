@@ -159,7 +159,7 @@ function ReadyChatWorkspace({ chatState, authEnabled = false, defaultPassword = 
               <h1 className="sr-only">{activeChat?.title}</h1>
               <div className="flex-1 space-y-7 pb-10" role="log" aria-label="Conversation messages" aria-busy={isReplying}>
                 {[...(activeChat?.messages ?? []), ...(replyStage?.phase === "thinking" && !activeChat?.messages.some((message) => message.id === replyStage.messageId) ? [{ id: replyStage.messageId, role: "assistant" as const, content: "", attachments: [] }] : [])].map((message) => (
-                  <ChatMessageItem key={message.id} message={message} replyPhase={replyStage?.messageId === message.id ? replyStage.phase : undefined} animateEntrance={!historyMessageIds.has(message.id)} isReplying={isReplying} onRetry={() => retryResponse(message.id)} otherAttachmentCount={(activeChat?.messages.reduce((total, item) => total + item.attachments.length, 0) ?? 0) - message.attachments.length} onEdit={(content, attachments) => { if (activeId) editMessage(activeId, message.id, content, attachments); }} />
+                  <ChatMessageItem key={message.id} message={message} replyPhase={replyStage?.messageId === message.id ? replyStage.phase : undefined} animateEntrance={!historyMessageIds.has(message.id)} isReplying={isReplying} onRetry={() => retryResponse(message.id)} otherAttachmentCount={(activeChat?.messages.reduce((total, item) => total + item.attachments.length, 0) ?? 0) - message.attachments.length} onEdit={(content, attachments) => { if (activeId) editMessage(activeId, message.id, content, attachments, activeModel, activeThinking); }} />
                 ))}
               </div>
 
