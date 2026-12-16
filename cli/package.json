@@ -1,6 +1,6 @@
 {
   "name": "neoum",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Install and run the self-hosted Neoum AI workspace with Docker Compose.",
   "license": "MIT",
   "type": "module",

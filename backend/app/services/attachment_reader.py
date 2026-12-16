@@ -4,7 +4,9 @@ import base64
 import codecs
 import io
 import json
+import mimetypes
 import sys
+import tarfile
 import warnings
 from contextlib import closing
 from pathlib import PurePath
@@ -14,6 +16,8 @@ from charset_normalizer import from_bytes
 from PIL import Image, ImageOps
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
+MAX_ARCHIVE_EXPANDED_BYTES = 50 * 1024 * 1024
+MAX_ARCHIVE_ENTRIES = 500
 MAX_TEXT_CHARS = 100_000
 MAX_IMAGES = 10
 MAX_DOCUMENT_PAGES = 100
@@ -172,10 +176,8 @@ def read_office(data: bytes, extension: str) -> list[dict]:
     return [text_part("\n".join(lines)), *images]
 
 
-def extract_attachment(data: bytes, name: str, mime_type: str) -> list[dict]:
-    """Read supported content without executing macros, formulas, or embedded files."""
-    if len(data) > MAX_FILE_BYTES:
-        raise ValueError("Each attachment must be 20 MB or smaller.")
+def _extract_content(data: bytes, name: str, mime_type: str) -> list[dict] | None:
+    """Read one supported file without executing macros, formulas, or embedded files."""
     extension = PurePath(name).suffix.lower().lstrip(".")
     if extension == "pdf" or data.startswith(b"%PDF-"):
         return read_pdf(data)
@@ -200,7 +202,181 @@ def extract_attachment(data: bytes, name: str, mime_type: str) -> list[dict]:
         if len(data) > len(sample):
             text += "\n[Only the first 1 MB of file data was decoded.]"
         return [text_part(text)]
-    raise ValueError("Unsupported file type. Use an image, PDF, DOCX, PPTX, XLSX, or text/code file.")
+    return None
+
+
+def _supported_archive_member(name: str, mime_type: str) -> bool:
+    extension = PurePath(name).suffix.lower().lstrip(".")
+    return (
+        extension == "pdf"
+        or extension in {"docx", "pptx", "xlsx"}
+        or extension in IMAGE_EXTENSIONS
+        or extension in TEXT_EXTENSIONS
+        or name.lower() in {"dockerfile", "makefile"}
+        or mime_type.startswith("text/")
+        or mime_type in {"application/json", "application/xml"}
+    )
+
+
+def _safe_archive_name(name: str) -> str:
+    return " ".join(name.replace("\x00", "").split())[:500] or "[unnamed file]"
+
+
+def _read_archive(data: bytes, name: str, archive_type: str) -> list[dict]:
+    text_sections: list[str] = []
+    image_parts: list[dict] = []
+    text_characters = 0
+    entries_seen = 0
+    expanded_bytes = 0
+    manifest: list[str] = []
+
+    def append_text(value: str) -> None:
+        nonlocal text_characters
+        remaining = MAX_TEXT_CHARS - text_characters
+        if remaining <= 0:
+            return
+        excerpt = value[:remaining]
+        text_sections.append(excerpt)
+        text_characters += len(excerpt)
+
+    def read_member(stream, collect: bool) -> tuple[bytes, int]:
+        chunks = []
+        member_bytes = 0
+        if hasattr(stream, "read"):
+            blocks = iter(lambda: stream.read(64 * 1024), b"")
+        else:
+            blocks = iter(stream)
+        for chunk in blocks:
+            member_bytes += len(chunk)
+            if expanded_bytes + member_bytes > MAX_ARCHIVE_EXPANDED_BYTES:
+                raise ValueError("Archive contents exceed the 50 MB extraction limit.")
+            if collect:
+                chunks.append(chunk)
+        return b"".join(chunks), member_bytes
+
+    def process_member(member_name: str, member_size: int, stream) -> None:
+        nonlocal entries_seen, expanded_bytes
+        entries_seen += 1
+        if entries_seen > MAX_ARCHIVE_ENTRIES:
+            raise ValueError("Archives can contain at most 500 entries.")
+        safe_name = _safe_archive_name(member_name)
+        member_mime = mimetypes.guess_type(member_name)[0] or "application/octet-stream"
+        supported = _supported_archive_member(member_name, member_mime)
+        content, actual_size = read_member(stream, supported)
+        expanded_bytes += actual_size
+
+        if not supported:
+            manifest.append(f"- {safe_name} ({member_size} bytes): unsupported, skipped")
+            return
+        try:
+            parts = _extract_content(content, member_name, member_mime)
+        except Exception:
+            manifest.append(f"- {safe_name} ({member_size} bytes): could not be read")
+            return
+        if parts is None:
+            manifest.append(f"- {safe_name} ({member_size} bytes): unsupported, skipped")
+            return
+
+        manifest.append(f"- {safe_name} ({member_size} bytes): read")
+        append_text(f"\n[Archive file: {safe_name}]\n")
+        for part in parts:
+            if part["type"] == "text":
+                append_text(part["text"] + "\n")
+            elif len(image_parts) < MAX_IMAGES:
+                append_text(f"[Image from archive file: {safe_name}]\n")
+                image_parts.append(part)
+
+    if archive_type == "zip":
+        with ZipFile(io.BytesIO(data)) as archive:
+            members = archive.infolist()
+            if len(members) > MAX_ARCHIVE_ENTRIES:
+                raise ValueError("Archives can contain at most 500 entries.")
+            regular_members = [member for member in members if not member.is_dir()]
+            if sum(member.file_size for member in regular_members) > MAX_ARCHIVE_EXPANDED_BYTES:
+                raise ValueError("Archive contents exceed the 50 MB extraction limit.")
+            if any(member.flag_bits & 1 for member in regular_members):
+                raise ValueError("Password-protected archives are not supported.")
+            for member in members:
+                safe_name = _safe_archive_name(member.filename)
+                if member.is_dir():
+                    entries_seen += 1
+                    if entries_seen > MAX_ARCHIVE_ENTRIES:
+                        raise ValueError("Archives can contain at most 500 entries.")
+                    manifest.append(f"- {safe_name}/ (directory)")
+                    continue
+                with archive.open(member) as stream:
+                    process_member(member.filename, member.file_size, stream)
+    elif archive_type == "rar":
+        import libarchive
+
+        with libarchive.memory_reader(data) as archive:
+            for member in archive:
+                if member.isdir:
+                    entries_seen += 1
+                    if entries_seen > MAX_ARCHIVE_ENTRIES:
+                        raise ValueError("Archives can contain at most 500 entries.")
+                    manifest.append(f"- {_safe_archive_name(member.pathname)}/ (directory)")
+                    continue
+                if not member.isfile:
+                    entries_seen += 1
+                    if entries_seen > MAX_ARCHIVE_ENTRIES:
+                        raise ValueError("Archives can contain at most 500 entries.")
+                    manifest.append(f"- {_safe_archive_name(member.pathname)} (skipped non-file entry)")
+                    continue
+                if member.size is None or member.size < 0 or expanded_bytes + member.size > MAX_ARCHIVE_EXPANDED_BYTES:
+                    raise ValueError("Archive contents exceed the 50 MB extraction limit.")
+                process_member(member.pathname, member.size, member.get_blocks())
+    else:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r|*") as archive:
+            for member in archive:
+                if not member.isfile():
+                    entries_seen += 1
+                    if entries_seen > MAX_ARCHIVE_ENTRIES:
+                        raise ValueError("Archives can contain at most 500 entries.")
+                    suffix = "/" if member.isdir() else ""
+                    manifest.append(f"- {_safe_archive_name(member.name)}{suffix} (skipped non-file entry)")
+                    continue
+                if member.size < 0 or expanded_bytes + member.size > MAX_ARCHIVE_EXPANDED_BYTES:
+                    raise ValueError("Archive contents exceed the 50 MB extraction limit.")
+                stream = archive.extractfile(member)
+                if stream is None:
+                    entries_seen += 1
+                    if entries_seen > MAX_ARCHIVE_ENTRIES:
+                        raise ValueError("Archives can contain at most 500 entries.")
+                    manifest.append(f"- {_safe_archive_name(member.name)} ({member.size} bytes): could not be read")
+                    continue
+                with stream:
+                    process_member(member.name, member.size, stream)
+
+    listing = f"[Archive: {name}]\nContents ({entries_seen} entries):\n" + "\n".join(manifest) + "\n"
+    listing_limit = MAX_TEXT_CHARS // 2
+    if len(listing) > listing_limit:
+        marker = "\n[Archive listing truncated.]"
+        listing = listing[:listing_limit - len(marker)] + marker
+    remaining = MAX_TEXT_CHARS - len(listing)
+    contents = "".join(text_sections)
+    if len(contents) > remaining:
+        marker = "\n[Archive text truncated at 100,000 characters.]"
+        contents = contents[:max(0, remaining - len(marker))] + marker[:remaining]
+    return [text_part(listing + contents), *image_parts]
+
+
+def extract_attachment(data: bytes, name: str, mime_type: str) -> list[dict]:
+    """Read supported files and safely inspect ZIP, TAR, and TGZ archive contents."""
+    if len(data) > MAX_FILE_BYTES:
+        raise ValueError("Each attachment must be 20 MB or smaller.")
+    lower_name = name.lower()
+    extension = PurePath(name).suffix.lower().lstrip(".")
+    if extension == "zip":
+        return _read_archive(data, name, "zip")
+    if extension == "rar":
+        return _read_archive(data, name, "rar")
+    if extension == "tar" or lower_name.endswith((".tgz", ".tar.gz")):
+        return _read_archive(data, name, "tar")
+    parts = _extract_content(data, name, mime_type)
+    if parts is None:
+        raise ValueError("Unsupported file type. Use an image, PDF, DOCX, PPTX, XLSX, ZIP, RAR, TAR, TGZ, or text/code file.")
+    return parts
 
 
 if __name__ == "__main__":

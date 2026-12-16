@@ -1,6 +1,6 @@
 [project]
 name = "neoum-backend"
-version = "0.0.1"
+version = "0.0.2"
 description = "Self-hosted API for the Neoum AI workspace"
 requires-python = ">=3.11"
 dependencies = [
@@ -9,6 +9,7 @@ dependencies = [
   "defusedxml>=0.7.1,<1.0.0",
   "fastapi>=0.135.0,<1.0.0",
   "httpx>=0.28.0,<1.0.0",
+  "libarchive-c>=5.3,<6.0",
   "openpyxl>=3.1.5,<4.0.0",
   "pillow>=12.0.0,<14.0.0",
   "pypdfium2>=5.0.0,<6.0.0",
