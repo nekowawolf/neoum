@@ -2,10 +2,8 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { FaGithub } from "react-icons/fa";
 import { FiBookOpen, FiCheck, FiChevronDown, FiCpu, FiDatabase, FiGlobe, FiInfo, FiKey, FiLock, FiMonitor, FiMoon, FiServer, FiShield, FiSun, FiTrash2, FiX } from "react-icons/fi";
 import { TbPalette, TbPuzzle } from "react-icons/tb";
-import Logo from "@/components/Logo";
 import Dialog from "@/components/ui/dialog";
 import Dropdown from "@/components/ui/dropdown";
 import { useTheme } from "@/hooks/useTheme";
@@ -19,6 +17,7 @@ import PermissionSettings from "@/components/chat/PermissionSettings";
 import LibrarySettings from "@/components/chat/LibrarySettings";
 import SecureStoreSettings from "@/components/chat/SecureStoreSettings";
 import PluginsSettings from "@/components/chat/PluginsSettings";
+import AboutSettings from "@/components/chat/AboutSettings";
 import type { Conversation } from "@/types/chat";
 
 interface ChatSettingsProps {
@@ -133,12 +132,7 @@ export default function ChatSettings({ onClose, onDeleteAll, hasChats, conversat
               <button ref={deleteButtonRef} type="button" className="chat-action-button min-h-10 border border-solid border-divider rounded-full px-5 py-2 text-[14px] enabled:hover:bg-hover disabled:opacity-40 danger-text flex shrink-0 items-center gap-2" disabled={!hasChats} onClick={() => setConfirmDelete(true)}><FiTrash2 aria-hidden="true" />Delete all chats</button>
             </div>
           </section>}
-          {section === "about" && <section aria-label="About Neoum" className="flex flex-col items-start gap-4 py-3">
-            <Logo className="size-12" />
-            <h3 className="text-base font-medium">About Neoum</h3>
-            <p className="text-secondary text-sm leading-6">Neoum is an open-source AI workspace that brings conversations, knowledge, and autonomous agents together. Connect your preferred AI models to research, create, and automate everyday work in a flexible, local-first environment.</p>
-            <a href="https://github.com/nekowawolf/neoum" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-solid border-divider px-5 py-2 text-[14px] hover:bg-hover" aria-label="View Neoum on GitHub (opens in a new tab)"><FaGithub aria-hidden="true" className="text-base" />View on GitHub</a>
-          </section>}
+          {section === "about" && <AboutSettings />}
           {/* Preserve loaded values and in-flight saves while switching sections.
               Lazy mounting avoids fetching unused settings or retaining secrets
               beyond the lifetime of this dialog. */}

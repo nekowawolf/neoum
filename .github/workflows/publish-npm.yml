@@ -17,15 +17,23 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
-      - name: Check release version
-        working-directory: cli
+      - name: Check release versions
         run: |
-          tag_version="${GITHUB_REF_NAME#v}"
-          package_version="$(node -p "require('./package.json').version")"
-          if [[ "$tag_version" != "$package_version" ]]; then
-            echo "Tag $GITHUB_REF_NAME must match cli/package.json version $package_version"
-            exit 1
-          fi
+          node <<'NODE'
+          const expected = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+          const versions = {
+            "cli/package.json": require("./cli/package.json").version,
+            "frontend/package.json": require("./frontend/package.json").version,
+            "frontend/package-lock.json": require("./frontend/package-lock.json").version,
+            "frontend/package-lock.json packages root": require("./frontend/package-lock.json").packages[""].version,
+          };
+          for (const [file, version] of Object.entries(versions)) {
+            if (version !== expected) {
+              console.error(`${file} version ${version} must match release tag ${process.env.GITHUB_REF_NAME}`);
+              process.exitCode = 1;
+            }
+          }
+          NODE
       - name: Check CLI syntax
         working-directory: cli
         run: node --check bin/neoum.js
