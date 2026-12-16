@@ -189,7 +189,7 @@ async def _download(url: str) -> tuple[bytes, str]:
             raise ValueError("This source does not resolve to a public address.")
         address = addresses[0][4][0]
         target = httpx.URL(url).copy_with(host=address)
-        headers = {"Host": parsed.netloc, "Accept-Encoding": "identity", "User-Agent": "Neoum/0.0.1"}
+        headers = {"Host": parsed.netloc, "Accept-Encoding": "identity", "User-Agent": "Neoum/0.0.3"}
         async with (
             httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=httpx.Timeout(20.0, connect=10.0)) as client,
             client.stream("GET", target, headers=headers, extensions={"sni_hostname": host}) as response,

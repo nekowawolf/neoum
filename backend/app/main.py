@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.http_client = httpx.AsyncClient(
         follow_redirects=False,
         limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
-        headers={"User-Agent": "Neoum/0.0.1"},
+        headers={"User-Agent": "Neoum/0.0.3"},
     )
     try:
         yield
@@ -48,7 +48,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 settings = get_settings()
-app = FastAPI(title="Neoum API", version="0.0.1", lifespan=lifespan)
+app = FastAPI(title="Neoum API", version="0.0.3", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(chat.router)
 app.include_router(conversations.router)
